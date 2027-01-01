@@ -8,47 +8,45 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.ui.navigation.LocalLiquidGlass
 import dev.cl0ud9.krate.ui.navigation.glassRim
-import kotlin.math.roundToInt
 
-// the gap round a floating sheet, and how near the top a sheet has to be pulled before it fills the width instead
-private val FloatingGap = 10.dp
-private const val FULL_HEIGHT_SHARE = 0.25f
-private val FloatingShape = RoundedCornerShape(28.dp)
+// every sheet sits on the bottom of the screen, so only its top corners are rounded
+private val SheetShape = ModalShape.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize)
 
-// Krate's bottom sheet. With liquid glass on it floats the way iOS sheets do: a gap at its sides and bottom and every
-// corner rounded, still solid so its text stays crisp, growing out to the edges as it's pulled up to full height.
-// With glass off it's Material's own sheet
+// for a sheet that opens all the way, with no half-height stop
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberFullSheetState(): SheetState =
+    rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+
+// Krate's bottom sheet. With liquid glass on it gets the glass edge and stays below the status bar, still solid so
+// its text stays crisp. With glass off it's Material's own sheet
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KrateSheet(
     onDismissRequest: () -> Unit,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    containerColor: Color = BottomSheetDefaults.ContainerColor,
+    sheetState: SheetState = rememberFullSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val floating = LocalLiquidGlass.current
-    if (!floating) {
+    if (!LocalLiquidGlass.current) {
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
             sheetState = sheetState,
-            containerColor = containerColor,
+            shape = SheetShape,
+            containerColor = modalColor,
             content = content,
         )
         return
@@ -56,9 +54,9 @@ fun KrateSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        modifier = Modifier.floating(sheetState),
-        shape = FloatingShape,
-        containerColor = containerColor,
+        modifier = Modifier.belowStatusBar(),
+        shape = SheetShape,
+        containerColor = modalColor,
         // the handle and the bottom insets (navigation bar and keyboard) move inside, so the glass edge below wraps
         // exactly the sheet you see and the sheet still rises above the keyboard
         dragHandle = null,
@@ -70,7 +68,7 @@ fun KrateSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .glassRim(FloatingShape)
+                    .glassRim(SheetShape, litFromTop = true)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
         ) {
             BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -79,36 +77,17 @@ fun KrateSheet(
     }
 }
 
-// narrows the sheet and lifts it off the bottom by the gap; the gap closes as the sheet's top nears the screen's.
-// The gap depends on where the top is, the top on how tall the content is, and that on how its text wraps at the
-// width the gap leaves: with a line that only just fits, that is a loop flipping between two answers for as long as
-// the sheet is open. So the gap follows the sheet up, and is kept as it is once the sheet has come to rest
-@OptIn(ExperimentalMaterial3Api::class)
+// the sheet never rises into the status bar or the camera cut-out: the room it has ends where they begin
 @Composable
-private fun Modifier.floating(state: SheetState): Modifier {
-    val settledGap = remember { intArrayOf(NOT_SETTLED) }
-    // the sheet never rises into the status bar or the camera cut-out: the room it has ends where they begin
+private fun Modifier.belowStatusBar(): Modifier {
     val topInset = WindowInsets.safeDrawing.getTop(LocalDensity.current)
     return layout { measurable, constraints ->
-        val top = runCatching { state.requireOffset() }.getOrDefault(Float.MAX_VALUE)
-        val share = (top / (constraints.maxHeight * FULL_HEIGHT_SHARE)).coerceIn(0f, 1f)
-        val following = (FloatingGap.toPx() * share).roundToInt()
-        if (settledGap[0] == NOT_SETTLED && state.currentValue == SheetValue.Expanded) settledGap[0] = following
-        val gap = if (settledGap[0] == NOT_SETTLED) following else settledGap[0]
-        val width = (constraints.maxWidth - gap * 2).coerceAtLeast(0)
         val height = (constraints.maxHeight - topInset).coerceAtLeast(0)
         val placeable =
             measurable.measure(
-                constraints.copy(
-                    minWidth = minOf(constraints.minWidth, width),
-                    maxWidth = width,
-                    minHeight = minOf(constraints.minHeight, height),
-                    maxHeight = height,
-                ),
+                constraints.copy(minHeight = minOf(constraints.minHeight, height), maxHeight = height),
             )
         // lowered by the room kept at the top, so the sheet still ends at the bottom of the screen
-        layout(placeable.width + gap * 2, placeable.height) { placeable.place(gap, topInset - gap) }
+        layout(placeable.width, placeable.height) { placeable.place(0, topInset) }
     }
 }
-
-private const val NOT_SETTLED = -1

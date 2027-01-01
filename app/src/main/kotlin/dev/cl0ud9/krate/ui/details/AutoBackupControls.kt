@@ -24,7 +24,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cl0ud9.krate.domain.model.AppProfile
 import dev.cl0ud9.krate.domain.model.AutoBackup
-import dev.cl0ud9.krate.platform.backup.AppBackups
 import dev.cl0ud9.krate.platform.backup.AutoBackupRunner
 import dev.cl0ud9.krate.platform.backup.AutoBackupState
 import dev.cl0ud9.krate.platform.backup.BackupMode
@@ -33,7 +32,7 @@ import dev.cl0ud9.krate.platform.setup.appInfoIntent
 import dev.cl0ud9.krate.ui.components.ButtonRow
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 
-// whether automatic backups are switched on, re-read each time Krate comes back from Android's settings
+// whether Krate's backup helper is switched on, re-read each time Krate comes back from Android's settings
 @Composable
 internal fun rememberAutoBackupOn(): Boolean {
     val context = LocalContext.current
@@ -58,7 +57,7 @@ internal fun autoBackupStateFor(packageName: String): AutoBackupState? {
     }
 }
 
-// the automatic way: switch it on once, then back up or restore with a tap; Krate also does both around a reinstall
+// Krate's own way: switch it on once, then back up or restore with a tap; Krate also does both around a reinstall
 @Composable
 internal fun AutoBackupPanel(
     app: AppProfile,
@@ -67,11 +66,11 @@ internal fun AutoBackupPanel(
     val context = LocalContext.current
     val on = rememberAutoBackupOn()
     val state = autoBackupStateFor(app.packageName)
-    val saved = remember(state, on) { AppBackups.read(context, app.packageName) }
+    val saved = rememberSavedBackup(app.packageName).backup
     Surface(shape = ShapeCache.rounded16, color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Automatic backup",
+                text = "Back up before reinstalls",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )

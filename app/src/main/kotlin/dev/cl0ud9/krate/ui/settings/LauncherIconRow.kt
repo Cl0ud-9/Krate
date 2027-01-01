@@ -28,7 +28,6 @@ import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.platform.LauncherIcon
 import dev.cl0ud9.krate.ui.components.KrateDialog
 import dev.cl0ud9.krate.ui.components.KrateDialogHeader
-import dev.cl0ud9.krate.ui.theme.ShapeCache
 
 // hides Krate's launcher icon; turning it on first explains how to get back in
 @Composable
@@ -89,7 +88,7 @@ private fun HideIconDialog(
         detail = { HiddenIconSteps() },
         footer = {
             TextButton(onClick = onDismiss) { Text("Keep it") }
-            Button(onClick = onConfirm, shape = ShapeCache.rounded16) { Text("Hide icon") }
+            Button(onClick = onConfirm) { Text("Hide icon") }
         },
     )
 }

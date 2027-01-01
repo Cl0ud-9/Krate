@@ -20,8 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.data.downloads.friendlyNetworkError
@@ -45,6 +45,7 @@ import dev.cl0ud9.krate.platform.appContainer
 import dev.cl0ud9.krate.platform.selfupdate.KrateRelease
 import dev.cl0ud9.krate.ui.navigation.GlassEdge
 import dev.cl0ud9.krate.ui.navigation.GlassLook
+import dev.cl0ud9.krate.ui.navigation.LocalTabInFront
 import dev.cl0ud9.krate.ui.navigation.glassSource
 import dev.cl0ud9.krate.ui.navigation.liquidGlass
 import dev.cl0ud9.krate.ui.navigation.rememberGlassPress
@@ -70,7 +71,7 @@ fun HomeChangelogAction() {
     ) {
         Icon(painterResource(R.drawable.ic_newspaper_rounded), contentDescription = "What's new")
     }
-    if (showChangelog) {
+    if (showChangelog && LocalTabInFront.current) {
         ChangelogSheet(onDismiss = { showChangelog = false })
     }
 }
@@ -110,8 +111,7 @@ fun ChangelogSheet(onDismiss: () -> Unit) {
     // peeks at half height first, then drags up to full
     KrateSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        sheetState = rememberBottomSheetState(SheetValue.Hidden),
     ) {
         // full height from the start, so the sheet has a half-height peek to open at even while the notes load
         // the notes scroll under the button, which turns to glass over them
@@ -138,12 +138,8 @@ fun ChangelogSheet(onDismiss: () -> Unit) {
 // the sheet's title over the animated wave divider
 @Composable
 private fun ChangelogHeader() {
-    Text(
-        text = "What's new",
-        style = MaterialTheme.typography.displaySmall.copy(fontSize = 36.sp, lineHeight = 44.sp),
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    Spacer(modifier = Modifier.height(16.dp))
+    ModalTitle("What's new", Modifier.fillMaxWidth())
+    Spacer(modifier = Modifier.height(8.dp))
     SineWaveLine(
         modifier =
             Modifier

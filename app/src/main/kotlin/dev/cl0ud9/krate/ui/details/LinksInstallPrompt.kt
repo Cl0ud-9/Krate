@@ -1,7 +1,7 @@
 package dev.cl0ud9.krate.ui.details
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +68,7 @@ internal fun LinksInstallPrompt(
         header =
             KrateDialogHeader(
                 tag = "Fresh install",
-                icon = rememberVectorPainter(Icons.Filled.Link),
+                icon = rememberVectorPainter(Icons.Rounded.Link),
                 title = "Open its links here?",
                 body =
                     "Links to ${standing.todo.joinToString(", ")} would open in your browser or another app. Krate " +

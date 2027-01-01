@@ -1,6 +1,8 @@
 package dev.cl0ud9.krate.ui.apps
 
 import dev.cl0ud9.krate.domain.model.AppProfile
+import dev.cl0ud9.krate.domain.tracked.Forge
+import dev.cl0ud9.krate.domain.tracked.parseRepoLink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,13 +36,38 @@ fun parseSharedSuggestion(text: String?): SharedSuggestion? {
             val (owner, name) = repo.destructured
             val repoName = name.removeSuffix(".git")
             SharedSuggestion(
-                name = repoName.replace('-', ' ').replace('_', ' '),
+                name = spaced(repoName),
                 link = "https://github.com/$owner/$repoName",
                 githubRepo = "$owner/$repoName",
             )
         }
     }
 }
+
+// the suggestion after the "add an app" link box has had its say: a new link replaces the old one, a name Krate worked
+// out from the old link follows it (one typed by hand stays), owner/repo gets its site, and a lone word is a name
+fun SharedSuggestion.relinked(typed: String): SharedSuggestion {
+    val text = typed.trim()
+    if (text == link) return this
+    val ref = parseRepoLink(text)
+    val isLink = looksLikeLink(text)
+    val isName = ref == null && !isLink && '/' !in text
+    val ownName = name.takeUnless { it.isBlank() || it == nameFromLink(link) }
+    return copy(
+        name = ownName ?: if (isName) text else nameFromLink(text),
+        link =
+            when {
+                isName -> ""
+                ref != null && !isLink -> ref.webUrl
+                else -> text
+            },
+        githubRepo = ref?.takeIf { it.forge == Forge.GITHUB }?.slug,
+    )
+}
+
+private fun nameFromLink(link: String): String = parseRepoLink(link)?.repo?.let(::spaced).orEmpty()
+
+private fun spaced(repoName: String): String = repoName.replace('-', ' ').replace('_', ' ')
 
 // the catalog app published from this GitHub repository, if Krate already carries it
 fun List<AppProfile>.publishedFrom(githubRepo: String): AppProfile? =

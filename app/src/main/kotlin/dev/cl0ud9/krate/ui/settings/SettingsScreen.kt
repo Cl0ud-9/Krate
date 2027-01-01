@@ -10,16 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -30,8 +27,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cl0ud9.krate.R
+import dev.cl0ud9.krate.platform.autoupdate.autoUpdatesSupported
 import dev.cl0ud9.krate.platform.selfupdate.KrateUpdateStatus
-import dev.cl0ud9.krate.ui.apps.SuggestAppSheet
 import dev.cl0ud9.krate.ui.components.KrateSwitch
 import dev.cl0ud9.krate.ui.details.rememberAutoBackupOn
 import dev.cl0ud9.krate.ui.util.DebouncedButtonState
@@ -53,8 +50,6 @@ fun SettingsScreen(
     val hasGitHubToken by viewModel.hasGitHubToken.collectAsStateWithLifecycle()
     val inviteStatus by viewModel.inviteStatus.collectAsStateWithLifecycle()
     val update = (krateUpdateState as? KrateUpdateUiState.Result)?.status as? KrateUpdateStatus.UpdateAvailable
-    var showSuggest by rememberSaveable { mutableStateOf(false) }
-    if (showSuggest) SuggestAppSheet(onDismiss = { showSuggest = false })
     SettingsPage(scrollState, topContentPadding) {
         // the banner keeps its version while folding away, and its space below goes with it, not in one jump
         val shownUpdate = rememberLastNonNull(update)
@@ -77,18 +72,14 @@ fun SettingsScreen(
             shape = settingsGroupShape(0, GENERAL_ROWS),
             onClick = { onNavigate(SettingsPageRoute.APPEARANCE) },
         )
-        SettingsNavRow(
-            icon = painterResource(R.drawable.ic_update_rounded),
-            title = "Downloads & storage",
-            subtitle = "Automatic downloads, mobile data, download cache",
-            colors = SettingsTint.GREEN.colors(),
+        UpdatesNavRow(
             shape = settingsGroupShape(1, GENERAL_ROWS),
             onClick = { onNavigate(SettingsPageRoute.DOWNLOADS) },
         )
         SettingsNavRow(
-            icon = rememberVectorPainter(Icons.Filled.SettingsBackupRestore),
+            icon = rememberVectorPainter(Icons.Rounded.SettingsBackupRestore),
             title = "Backups",
-            subtitle = if (rememberAutoBackupOn()) "Automatic backups are on" else "Keep settings across a reinstall",
+            subtitle = rememberBackupsSubtitle(),
             colors = SettingsTint.TEAL.colors(),
             shape = settingsGroupShape(2, GENERAL_ROWS),
             onClick = { onNavigate(SettingsPageRoute.BACKUPS) },
@@ -102,7 +93,7 @@ fun SettingsScreen(
             shape = settingsGroupShape(0, 1),
             onClick = { onNavigate(SettingsPageRoute.GITHUB) },
         )
-        SupportSection(onNavigate = onNavigate, onSuggest = { showSuggest = true })
+        SupportSection(onNavigate = onNavigate)
     }
 }
 
@@ -112,12 +103,34 @@ private const val GENERAL_ROWS = 3
 // banner to "General": the same 22dp it had when the label carried the space itself
 private val BANNER_GAP = 18.dp
 
-// telling us things (problems, app ideas), then Krate itself (chipping in, and the About page), as two small groups
 @Composable
-private fun SupportSection(
-    onNavigate: (String) -> Unit,
-    onSuggest: () -> Unit,
+private fun UpdatesNavRow(
+    shape: Shape,
+    onClick: () -> Unit,
 ) {
+    SettingsNavRow(
+        icon = painterResource(R.drawable.ic_update_rounded),
+        title = "Updates",
+        // Android 11 has no installing by itself, so nothing to pause either
+        subtitle =
+            if (autoUpdatesSupported) {
+                "Installing automatically, pausing, downloads"
+            } else {
+                "Automatic downloads, mobile data, download cache"
+            },
+        colors = SettingsTint.GREEN.colors(),
+        shape = shape,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun rememberBackupsSubtitle(): String =
+    if (rememberAutoBackupOn()) "Backing up before reinstalls" else "Keep settings across a reinstall"
+
+// telling us things (problems, ideas), then Krate itself (chipping in, and the About page), as two small groups
+@Composable
+private fun SupportSection(onNavigate: (String) -> Unit) {
     val uriHandler = LocalUriHandler.current
     SettingsSectionLabel("Feedback")
     SettingsNavRow(
@@ -125,16 +138,8 @@ private fun SupportSection(
         title = "Feedback & bug reports",
         subtitle = "Report a problem or share an idea",
         colors = SettingsTint.AMBER.colors(),
-        shape = settingsGroupShape(0, GROUP_ROWS),
+        shape = settingsGroupShape(0, 1),
         onClick = { onNavigate(SettingsPageRoute.FEEDBACK) },
-    )
-    SettingsNavRow(
-        icon = painterResource(R.drawable.ic_campaign_rounded),
-        title = "Suggest an app",
-        subtitle = "Know an app that belongs in Krate?",
-        colors = SettingsTint.TEAL.colors(),
-        shape = settingsGroupShape(1, GROUP_ROWS),
-        onClick = onSuggest,
     )
     SettingsSectionLabel("Krate")
     SettingsNavRow(

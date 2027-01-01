@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -153,7 +153,7 @@ private fun LoadSetupDialog(
         header =
             KrateDialogHeader(
                 tag = "Load a setup",
-                icon = rememberVectorPainter(Icons.Filled.SettingsBackupRestore),
+                icon = rememberVectorPainter(Icons.Rounded.SettingsBackupRestore),
                 title = "Load this setup?",
                 body =
                     loadSummary(

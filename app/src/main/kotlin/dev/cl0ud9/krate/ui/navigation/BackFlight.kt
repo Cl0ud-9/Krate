@@ -2,6 +2,7 @@ package dev.cl0ud9.krate.ui.navigation
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ import dev.cl0ud9.krate.ui.components.AppIconAvatar
 
 private const val FLIGHT_DAMPING = 0.82f
 private const val FLIGHT_STIFFNESS = 380f
+private const val ROW_GONE_FADE_MS = 160
+private const val FLIGHT_THRESHOLD = 0.0005f
 
 // the trip back from an app's page to the row it was opened from. Shared elements can't follow a back swipe: they
 // run on their own clock, so the icon would race ahead of the finger. Instead the icon stays in the page's card while
@@ -55,7 +58,17 @@ internal object BackFlight {
         val from: Rect,
         // where the clip starts at take-off: the icon's own top when partly above the panel, so it isn't cut
         val clipFrom: Float,
-    )
+    ) {
+        // the row left the list mid-flight, as an app's does once it has updated
+        var rowGone by mutableStateOf(false)
+
+        // where the row was last seen, so the icon carries on there rather than jumping back to where it took off
+        var lastTarget: Rect = from
+    }
+
+    fun rowLeft(key: String) {
+        flying?.takeIf { it.key == key }?.rowGone = true
+    }
 
     // an icon that had scrolled up under the page's bar starts just under the tab's header instead, which clips it, so
     // it slides out from beneath the header rather than dropping in from above the screen or not flying at all
@@ -86,8 +99,15 @@ internal fun BackFlightOverlay() {
     val flying = BackFlight.flying ?: return
     val progress = remember(flying) { Animatable(0f) }
     LaunchedEffect(flying) {
-        progress.animateTo(1f, spring(FLIGHT_DAMPING, FLIGHT_STIFFNESS))
+        // stopped only once it has truly settled: the usual 1% left over is a dozen pixels on a long flight, and the
+        // row's own icon taking over would show it as a jump
+        progress.animateTo(1f, spring(FLIGHT_DAMPING, FLIGHT_STIFFNESS, FLIGHT_THRESHOLD))
         BackFlight.flying = null
+    }
+    // with nowhere left to land, it fades away on the way, along with its row
+    val presence = remember(flying) { Animatable(1f) }
+    LaunchedEffect(flying, flying.rowGone) {
+        if (flying.rowGone) presence.animateTo(0f, tween(ROW_GONE_FADE_MS))
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(
@@ -106,8 +126,13 @@ internal fun BackFlightOverlay() {
             modifier =
                 Modifier.graphicsLayer {
                     // the row's live position each frame, so it lands where the row is even while its page settles
-                    val target =
-                        BackFlight.rows[flying.key]?.takeIf { it.isAttached }?.boundsInWindow() ?: flying.from
+                    BackFlight.rows[flying.key]
+                        ?.takeIf { it.isAttached }
+                        ?.boundsInWindow()
+                        ?.takeIf { it.width > 0f }
+                        ?.let { flying.lastTarget = it }
+                    val target = flying.lastTarget
+                    alpha = presence.value
                     val now = lerp(flying.from, target, progress.value)
                     val natural = size.width.takeIf { it > 0f } ?: 1f
                     transformOrigin = TransformOrigin(0f, 0f)

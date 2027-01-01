@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +99,7 @@ internal fun OpenLinksRow(app: AppProfile) {
     var open by rememberSaveable { mutableStateOf(false) }
     if (standing.wanted.isEmpty() && OpenByDefault.supported) return
     SheetRow(
-        icon = rememberVectorPainter(Icons.Filled.Link),
+        icon = rememberVectorPainter(Icons.Rounded.Link),
         title = "Open its links here",
         subtitle = linkSubtitle(app, standing),
         onClick = { open = true },

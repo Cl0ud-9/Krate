@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -74,7 +73,18 @@ private fun parseAndKeep(
 ): ParsedManifest? =
     runCatching { parseManifest(json, device, bytes) }
         .getOrNull()
-        ?.also { runCatching { cacheFile.writeBytes(bytes) } }
+        ?.also { runCatching { cacheFile.replaceWith(bytes) } }
+
+// written beside and moved into place, so a reader never sees half a catalog
+private fun File.replaceWith(bytes: ByteArray) {
+    // a name of its own, since two refreshes can be saving at once
+    val next = File.createTempFile(name, ".tmp", parentFile)
+    next.writeBytes(bytes)
+    if (!next.renameTo(this)) {
+        writeBytes(bytes)
+        next.delete()
+    }
+}
 
 // invited entries (while a GitHub token is saved) join the public ones
 private fun withPrivateApps(
@@ -210,13 +220,14 @@ class RemoteCatalogRepository(
         }.getOrNull()
     }
 
-    private suspend fun fetchVerifiedManifestBytes(): ByteArray? =
-        coroutineScope {
-            val manifestDeferred = async { httpClient.bytesOrNull(MANIFEST_URL) }
-            val signatureDeferred = async { httpClient.bytesOrNull(SIGNATURE_URL) }
-            val (manifestBytes, signatureBytes) = awaitAll(manifestDeferred, signatureDeferred)
-            manifestBytes?.takeIf { signatureBytes != null && verifier.verify(it, signatureBytes) }
-        }
+    // the signature is tiny, so it's asked for first: when it still signs the copy on this phone, nothing has changed
+    // and the catalog, icons and all, isn't downloaded again
+    private fun fetchVerifiedManifestBytes(): ByteArray? {
+        val signature = httpClient.bytesOrNull(SIGNATURE_URL) ?: return null
+        val cached = runCatching { cacheFile.takeIf { it.exists() }?.readBytes() }.getOrNull()
+        return cached?.takeIf { verifier.verify(it, signature) }
+            ?: httpClient.bytesOrNull(MANIFEST_URL)?.takeIf { verifier.verify(it, signature) }
+    }
 }
 
 private fun OkHttpClient.bytesOrNull(url: String): ByteArray? =

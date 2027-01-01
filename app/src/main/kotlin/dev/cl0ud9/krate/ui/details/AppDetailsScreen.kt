@@ -281,7 +281,7 @@ private fun AppDetailsContent(
         state.installStatus is InstallStatus.WaitingForUser &&
             state.installStatus.step == WaitingForUserStep.UNINSTALL_CONFIRM
     val uninstalling = state.installStatus is InstallStatus.Uninstalling || awaitingUninstallConfirm
-    // picking a version resizes the action above the list and the notes below it; the list stays under the finger
+    // picking a version resizes the action and the notes above the list; the list stays under the finger
     val anchor = rememberScrollAnchor(scrollState)
     val scrolled = remember(scrollState) { derivedStateOf { scrollState.isScrollInProgress || scrollState.value > 0 } }
 
@@ -302,18 +302,7 @@ private fun AppDetailsContent(
         ) {
             // everything above the version list, in one block the list keeps its place against
             Column(modifier = Modifier.aboveAnchor(anchor), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // name, version and installed status as one compact block
-                AppDetailsHeader(
-                    app = app,
-                    installedVersionName = state.installedVersionName,
-                    uninstall =
-                        UninstallState(
-                            running = uninstalling,
-                            locked = installBusy(state),
-                            onClick = onUninstall,
-                        ),
-                    moment = installMomentFor(state),
-                )
+                HeaderWithUninstall(state, uninstalling, onUninstall)
 
                 state.announcements.forEach { item ->
                     AnnouncementCard(item = item, onOpenApp = onNavigateToApp, onDismiss = onDismissAnnouncement)
@@ -347,9 +336,28 @@ private fun AppDetailsContent(
                 AfterTheAction(state = state, onNavigateToApp = onNavigateToApp)
             }
 
-            NotesAndHistory(state = state, anchor = anchor, onSelectVersion = onSelectVersion)
+            VersionHistory(state, anchor, onSelectVersion)
+
+            // the picked build's notes, below the list it's picked from
+            ReleaseNotes(state, anchor, scrollState)
         }
     }
+}
+
+// name, version and installed status as one compact block, with the way out in its corner
+@Composable
+private fun HeaderWithUninstall(
+    state: AppDetailsUiState,
+    uninstalling: Boolean,
+    onUninstall: () -> Unit,
+) {
+    val askThenUninstall = rememberUninstallGuard(state, onUninstall)
+    AppDetailsHeader(
+        app = state.app,
+        installedVersionName = state.installedVersionName,
+        uninstall = UninstallState(running = uninstalling, locked = installBusy(state), onClick = askThenUninstall),
+        moment = installMomentFor(state),
+    )
 }
 
 // what sits under the action: Play Protect's reminder if it was paused for this app, a nudge for an app the
@@ -372,15 +380,30 @@ private fun AfterTheAction(
             app = app,
             dependencies = state.dependencies,
             onNavigateToApp = onNavigateToApp,
-            installedSigner = state.installed?.signerSha256,
+            installed = state.installed,
         )
     }
 }
 
-// every build to pick from, then the picked build's notes below it: a pick only ever changes what's under the list,
-// so nothing the finger is on moves, and the notes can grow or shrink freely
+// what changed in the picked build, or in every build since the installed one; left out when there's nothing to read
 @Composable
-private fun NotesAndHistory(
+private fun ReleaseNotes(
+    state: AppDetailsUiState,
+    anchor: ScrollAnchor,
+    scrollState: ScrollState,
+) {
+    val installedBaseline = state.effectiveBaseline?.takeIf { state.installed != null }
+    val builds = releaseNotesBuilds(state.trackApp, state.selectedArtifact, installedBaseline)
+    if (!hasReleaseNotes(state.app, builds)) return
+    AfterArrival(step = 2) {
+        ReleaseNotesSection(scroll = scrollState, app = state.app, builds = builds, onToggle = anchor::release)
+    }
+}
+
+// every build to pick from. A pick changes the action above the list, so the list holds its place while it resizes
+// and nothing under the finger moves
+@Composable
+private fun VersionHistory(
     state: AppDetailsUiState,
     anchor: ScrollAnchor,
     onSelectVersion: (ArtifactInfo) -> Unit,
@@ -397,20 +420,6 @@ private fun NotesAndHistory(
                 anchor.hold()
                 onSelectVersion(artifact)
             },
-        )
-    }
-    AfterArrival(step = 2) {
-        ReleaseNotesSection(
-            app = state.app,
-            builds =
-                releaseNotesBuilds(
-                    state.trackApp,
-                    state.selectedArtifact,
-                    state.effectiveBaseline?.takeIf {
-                        state.installed !=
-                            null
-                    },
-                ),
         )
     }
 }

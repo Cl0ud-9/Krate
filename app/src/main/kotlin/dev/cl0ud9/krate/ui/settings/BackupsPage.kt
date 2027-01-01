@@ -18,13 +18,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SettingsBackupRestore
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -35,13 +36,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -57,28 +59,29 @@ import dev.cl0ud9.krate.platform.backup.AutoBackupRunner
 import dev.cl0ud9.krate.platform.backup.AutoBackupState
 import dev.cl0ud9.krate.platform.backup.HelperKeepOn
 import dev.cl0ud9.krate.platform.backup.SavedBackup
-import dev.cl0ud9.krate.platform.packageinfo.PackageChanges
 import dev.cl0ud9.krate.platform.setup.RESTRICTED_SETTINGS_HELP
 import dev.cl0ud9.krate.platform.setup.appInfoIntent
 import dev.cl0ud9.krate.ui.components.AppIconAvatar
 import dev.cl0ud9.krate.ui.components.KrateDialog
 import dev.cl0ud9.krate.ui.components.KrateDialogHeader
+import dev.cl0ud9.krate.ui.components.KrateDropdownMenu
 import dev.cl0ud9.krate.ui.components.KrateSwitch
 import dev.cl0ud9.krate.ui.components.Reveal
 import dev.cl0ud9.krate.ui.components.Swap
+import dev.cl0ud9.krate.ui.details.SavedBackupState
 import dev.cl0ud9.krate.ui.details.autoBackupStateFor
 import dev.cl0ud9.krate.ui.details.relativeTime
 import dev.cl0ud9.krate.ui.details.rememberAutoBackupOn
+import dev.cl0ud9.krate.ui.details.rememberInstalledAmong
+import dev.cl0ud9.krate.ui.details.rememberSavedBackup
 import dev.cl0ud9.krate.ui.details.runningText
 import dev.cl0ud9.krate.ui.details.startSafely
 import dev.cl0ud9.krate.ui.navigation.glassRim
-import dev.cl0ud9.krate.ui.navigation.rememberGlassRimBorder
-import dev.cl0ud9.krate.ui.theme.ShapeCache
 
 private val APP_ROW_MIN_HEIGHT = 72.dp
 private val APP_ICON = 40.dp
 
-// automatic backups in one place, built from the same rows as the rest of Settings: the switch, what it does, and
+// backups in one place, built from the same rows as the rest of Settings: the switch, what it does, and
 // each app that supports it with when it was last saved
 @Composable
 fun BackupsPage(
@@ -92,6 +95,8 @@ fun BackupsPage(
     }.collectAsStateWithLifecycle(emptyList())
     val on = rememberAutoBackupOn()
     val supported = catalog.filter { it.guide?.autoBackup != null }
+    val installed = rememberInstalledAmong(supported.map { it.packageName })
+    val files = rememberBackupFilePickers()
     SettingsPage(scrollState, topContentPadding) {
         AutoBackupSwitchRow(on = on)
         if (!on) RestrictedHelpRow()
@@ -108,10 +113,9 @@ fun BackupsPage(
             )
         }
         supported.forEachIndexed { index, app ->
-            val reader = container.installedPackageReader
-            val changes = PackageChanges.version.intValue
-            val installed = remember(app.packageName, changes) { reader.installedVersion(app.packageName) != null }
-            BackupAppRow(app, installed, on, settingsGroupShape(index, supported.size))
+            key(app.packageName) {
+                BackupAppRow(app, installed[app.packageName], on, settingsGroupShape(index, supported.size), files)
+            }
         }
         SettingsSectionLabel("Krate itself")
         SetupTransferSection()
@@ -128,14 +132,14 @@ private fun AutoBackupSwitchRow(on: Boolean) {
     SettingsRow(
         header =
             SettingsRowHeader(
-                icon = rememberVectorPainter(Icons.Filled.SettingsBackupRestore),
-                title = "Automatic backups",
+                icon = rememberVectorPainter(Icons.Rounded.SettingsBackupRestore),
+                title = "Back up before reinstalls",
                 subtitle =
                     if (on) {
-                        "Saves an app's settings before a reinstall from scratch, and restores them after."
+                        "Before a reinstall from scratch, Krate saves the app's settings, then restores them after."
                     } else {
-                        "Krate opens the app's own backup screen for you. Needs accessibility access, used only " +
-                            "while a backup runs."
+                        "Off. Turned on, Krate saves an app's settings before a reinstall from scratch and restores " +
+                            "them after. Needs accessibility access, used only while it works."
                     },
                 colors = SettingsTint.TEAL.colors(),
             ),
@@ -157,7 +161,7 @@ private fun HelperAutoOffRow() {
     SettingsRow(
         header =
             SettingsRowHeader(
-                icon = rememberVectorPainter(Icons.Filled.Security),
+                icon = rememberVectorPainter(Icons.Rounded.Security),
                 title = "Switch it off after use",
                 subtitle =
                     "Some banking apps, like SBI YONO, won't open while an accessibility service is on. Krate " +
@@ -197,14 +201,15 @@ private fun RestrictedHelpRow() {
 @Composable
 private fun BackupAppRow(
     app: AppProfile,
-    installed: Boolean,
+    // null until Android has been asked
+    installed: Boolean?,
     on: Boolean,
     shape: androidx.compose.ui.graphics.Shape,
+    files: BackupFilePickers,
 ) {
-    val context = LocalContext.current
     val state = autoBackupStateFor(app.packageName)
-    var deletions by remember { mutableIntStateOf(0) }
-    val saved = remember(state, deletions) { AppBackups.read(context, app.packageName) }
+    val saved = rememberSavedBackup(app.packageName)
+    val working = files.working == app.packageName
     Surface(
         modifier = Modifier.fillMaxWidth().heightIn(min = APP_ROW_MIN_HEIGHT).glassRim(shape),
         shape = shape,
@@ -223,7 +228,8 @@ private fun BackupAppRow(
                     fontWeight = FontWeight.SemiBold,
                 )
                 // saving, saved, restoring: the line fades through each rather than flipping
-                Swap(target = backupStatus(state, saved, installed, on), label = "backup-status") { line ->
+                val status = if (working) "Working on the file..." else backupStatus(state, saved, installed, on)
+                Swap(target = status, label = "backup-status") { line ->
                     Text(
                         text = line,
                         style = MaterialTheme.typography.bodySmall,
@@ -231,70 +237,71 @@ private fun BackupAppRow(
                     )
                 }
             }
-            val spec = app.guide?.autoBackup?.takeIf { on && installed }
-            val idle = state !is AutoBackupState.Running
+            val spec = app.guide?.autoBackup?.takeIf { on && installed == true }
+            val idle = state !is AutoBackupState.Running && !working
             if (spec != null && idle) {
                 FilledTonalButton(
                     onClick = { AutoBackupRunner.save(app.packageName, spec) },
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 ) { Text("Back up") }
             }
-            if (saved != null && idle) BackupMenu(app, saved) { deletions++ }
-            if (saved == null || !idle) Spacer(modifier = Modifier.width(12.dp))
+            if (idle && saved.read) BackupMenu(app, saved.backup, files) else Spacer(modifier = Modifier.width(12.dp))
         }
     }
 }
 
 // what's saved and what can be done with it. Restoring, by a tap or after a reinstall, goes through the same helper
-// as backing up, so with it off a saved backup can only be copied
+// as backing up, so with it off a saved backup can only be copied or saved to a file
 private fun backupStatus(
     state: AutoBackupState?,
-    saved: SavedBackup?,
-    installed: Boolean,
+    saved: SavedBackupState,
+    installed: Boolean?,
     on: Boolean,
-): String =
-    when {
+): String {
+    val backup = saved.backup
+    return when {
         state is AutoBackupState.Running -> runningText(state.mode)
         state is AutoBackupState.Failed -> state.reason
         state is AutoBackupState.Done && state.nothingToSave -> "Nothing to save yet"
-        saved != null && !on ->
-            "Backed up ${relativeTime(saved.savedAtMillis)}. Turn on automatic backups to restore it, or copy it."
-        saved != null -> "Backed up ${relativeTime(saved.savedAtMillis)}"
+        backup != null && !on ->
+            "Backed up ${relativeTime(backup.savedAtMillis)}. Turn on Back up before reinstalls to restore it."
+        backup != null -> "Backed up ${relativeTime(backup.savedAtMillis)}"
+        !saved.read || installed == null -> " "
         !installed -> "Not installed"
         else -> "Not backed up yet"
     }
+}
 
-// a saved backup's other uses: copy it to paste into the app's own Import screen, or delete it
+// a backup's other uses: copy it to paste into the app's own Import screen, keep it as a file, load such a file back,
+// or delete it. Loading is there before anything is saved, which is how a new phone gets its settings in
 @Composable
 private fun BackupMenu(
     app: AppProfile,
-    saved: SavedBackup,
-    onDeleted: () -> Unit,
+    saved: SavedBackup?,
+    files: BackupFilePickers,
 ) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val choose = { action: () -> Unit ->
+        open = false
+        action()
+    }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "More for ${app.displayName}'s backup")
+            Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${app.displayName}'s backup")
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, border = rememberGlassRimBorder()) {
-            DropdownMenuItem(
-                text = { Text("Copy backup") },
-                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                onClick = {
-                    open = false
-                    copyBackup(context, app, saved)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Delete backup") },
-                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                onClick = {
-                    open = false
-                    confirmDelete = true
-                },
-            )
+        KrateDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (saved != null) {
+                BackupMenuItem("Copy backup", Icons.Rounded.ContentCopy) {
+                    choose { copyBackup(context, app, saved) }
+                }
+                BackupMenuItem("Save to file", Icons.Rounded.Save) { choose { files.save(app) } }
+            }
+            BackupMenuItem("Load from file", Icons.Rounded.FileOpen) { choose { files.load(app) } }
+            if (saved != null) {
+                BackupMenuItem("Delete backup", Icons.Rounded.Delete) { choose { confirmDelete = true } }
+            }
         }
     }
     if (confirmDelete) {
@@ -303,11 +310,23 @@ private fun BackupMenu(
             onConfirm = {
                 AppBackups.delete(context, app.packageName)
                 confirmDelete = false
-                onDeleted()
             },
             onDismiss = { confirmDelete = false },
         )
     }
+}
+
+@Composable
+private fun BackupMenuItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -329,7 +348,7 @@ private fun DeleteBackupDialog(
         onDismissRequest = onDismiss,
         footer = {
             TextButton(onClick = onDismiss) { Text("Keep it") }
-            Button(onClick = onConfirm, shape = ShapeCache.rounded16) { Text("Delete") }
+            Button(onClick = onConfirm) { Text("Delete") }
         },
     )
 }

@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.domain.model.ThemeMode
+import dev.cl0ud9.krate.ui.components.ModalBlockShape
+import dev.cl0ud9.krate.ui.navigation.glassRim
 import dev.cl0ud9.krate.ui.navigation.pressable
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 
@@ -91,8 +93,8 @@ private fun ThemeModeCard(
         label = "themeContent",
     )
     Surface(
-        modifier = Modifier.fillMaxWidth().pressable(ShapeCache.rounded28, onClick),
-        shape = ShapeCache.rounded28,
+        modifier = Modifier.fillMaxWidth().pressable(ModalBlockShape, onClick).glassRim(ModalBlockShape),
+        shape = ModalBlockShape,
         color = container,
         contentColor = content,
     ) {

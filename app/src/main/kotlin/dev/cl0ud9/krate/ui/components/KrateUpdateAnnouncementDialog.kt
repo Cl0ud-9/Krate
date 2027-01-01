@@ -27,7 +27,6 @@ import dev.cl0ud9.krate.platform.selfupdate.KrateUpdateStatus
 import dev.cl0ud9.krate.platform.selfupdate.SelfUpdateState
 import dev.cl0ud9.krate.ui.settings.PLAY_PROTECT_HEADS_UP
 import dev.cl0ud9.krate.ui.settings.SelfUpdateAction
-import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.ui.util.formatMarkdownLite
 import dev.cl0ud9.krate.voice.Moment
 import dev.cl0ud9.krate.voice.rememberKrateLine
@@ -124,7 +123,6 @@ private fun UpdateFooter(
         TextButton(onClick = onDismiss) { Text("Later") }
         Button(
             onClick = { if (downloadUrl != null) onUpdate(downloadUrl) else uriHandler.openUri(status.releaseUrl) },
-            shape = ShapeCache.rounded16,
         ) {
             Icon(
                 painterResource(R.drawable.ic_arrow_forward_rounded),

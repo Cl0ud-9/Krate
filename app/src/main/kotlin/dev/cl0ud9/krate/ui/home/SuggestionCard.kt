@@ -111,11 +111,13 @@ private fun SuggestionBody(
 internal fun HomeSuggestion(
     viewModel: HomeViewModel,
     onNavigateToApp: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val suggestion by viewModel.suggestion.collectAsStateWithLifecycle()
     SuggestionCard(
         suggestion = suggestion,
         nowMillis = System.currentTimeMillis(),
+        modifier = modifier,
         onShow = { picked ->
             SuggestionStore.looked(picked.app.id, System.currentTimeMillis())
             SharedIconOrigin.tapped(picked.app.id, SUGGESTION_PLACE)

@@ -36,16 +36,33 @@ private const val CORNER_RADIUS_ROUTE = "settings/appearance/corner-radius"
 private const val APP_DETAILS_ROUTE = "apps/{appId}"
 private const val APP_ID_ARG = "appId"
 
-// a plain push (not navigateToTab's popUpTo/saveState dance) so the back button returns to
-// whichever tab was showing, and launchSingleTop keeps repeated taps from stacking copies
-internal fun NavGraphBuilder.tabDestinations(navController: NavHostController) {
-    val openSettings = { navController.navigateFromTap(KrateDestination.SETTINGS.route) }
-    composable(KrateDestination.HOME.route) { entry ->
+internal fun NavGraphBuilder.tabsDestination(
+    navController: NavHostController,
+    tabs: TabsState,
+) {
+    composable(TABS_ROUTE) { entry ->
         WithNavAnimation(entry, navController) {
+            TabsScreen(navController, entry) {
+                val inFront = LocalPageTrip.current?.onTop?.value != false
+                TabsHost(tabs, inFront) { destination -> TabContent(destination, navController) }
+            }
+        }
+    }
+}
+
+// a plain push, so the back button returns to whichever tab was showing
+@Composable
+private fun TabContent(
+    destination: KrateDestination,
+    navController: NavHostController,
+) {
+    val openSettings = { navController.navigateFromTap(KrateDestination.SETTINGS.route) }
+    val openApp = { appId: String -> navController.navigateFromTap("apps/$appId") }
+    val title = stringResource(destination.titleRes)
+    when (destination) {
+        KrateDestination.HOME ->
             TabScreen(
-                title = stringResource(KrateDestination.HOME.titleRes),
-                navController = navController,
-                entry = entry,
+                title = title,
                 titleIcon = painterResource(R.drawable.ic_krate),
                 subtitle = rememberKrateGreeting(),
                 actions = {
@@ -56,39 +73,26 @@ internal fun NavGraphBuilder.tabDestinations(navController: NavHostController) {
                 HomeScreen(
                     onNavigateToApps = { navController.navigateToTab(KrateDestination.APPS.route) },
                     onNavigateToUpdates = { navController.navigateToTab(KrateDestination.UPDATES.route) },
-                    onNavigateToApp = { appId -> navController.navigateFromTap("apps/$appId") },
+                    onNavigateToApp = openApp,
                 )
             }
-        }
-    }
-    composable(KrateDestination.APPS.route) { entry ->
-        WithNavAnimation(entry, navController) {
+        KrateDestination.APPS ->
             TabScreen(
-                title = stringResource(KrateDestination.APPS.titleRes),
-                navController = navController,
-                entry = entry,
+                title = title,
                 subtitle = rememberAppsSubtitle(),
                 actions = {
-                    AddAppAction(onOpenApp = { appId -> navController.navigateFromTap("apps/$appId") })
+                    AddAppAction(onOpenApp = openApp)
                     SettingsShortcutAction(onClick = openSettings)
                 },
-            ) {
-                AppsScreen(onAppClick = { appId -> navController.navigateFromTap("apps/$appId") })
-            }
-        }
-    }
-    composable(KrateDestination.UPDATES.route) { entry ->
-        WithNavAnimation(entry, navController) {
+            ) { AppsScreen(onAppClick = openApp) }
+        KrateDestination.UPDATES ->
             TabScreen(
-                title = stringResource(KrateDestination.UPDATES.titleRes),
-                navController = navController,
-                entry = entry,
+                title = title,
                 subtitle = rememberUpdatesSubtitle(),
                 actions = { SettingsShortcutAction(onClick = openSettings) },
-            ) {
-                UpdatesScreen(onAppClick = { appId -> navController.navigateFromTap("apps/$appId") })
-            }
-        }
+            ) { UpdatesScreen(onAppClick = openApp) }
+        // pushed like any other page, never a tab
+        KrateDestination.SETTINGS -> Unit
     }
 }
 
@@ -139,7 +143,7 @@ internal fun NavGraphBuilder.appearanceDestination(navController: NavHostControl
 
 // the pages behind Settings' category rows - pushed and popped like App Details
 internal fun NavGraphBuilder.settingsPageDestinations(navController: NavHostController) {
-    settingsPageDestination(navController, SettingsPageRoute.DOWNLOADS, "Downloads & storage") { scroll, top ->
+    settingsPageDestination(navController, SettingsPageRoute.DOWNLOADS, "Updates") { scroll, top ->
         DownloadsStoragePage(scrollState = scroll, topContentPadding = top)
     }
     settingsPageDestination(navController, SettingsPageRoute.BACKUPS, "Backups") { scroll, top ->

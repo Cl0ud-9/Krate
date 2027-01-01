@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +25,7 @@ internal fun RollbackContent(
     onBackToLatest: () -> Unit,
 ) {
     StatusRow(
-        icon = rememberVectorPainter(Icons.Filled.History),
+        icon = rememberVectorPainter(Icons.Rounded.History),
         tint = MaterialTheme.colorScheme.primary,
         text =
             if (state.isSwitch) {

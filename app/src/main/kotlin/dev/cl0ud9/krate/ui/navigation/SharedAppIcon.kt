@@ -187,7 +187,14 @@ internal fun Modifier.sharedAppIcon(
     }
     val placed = remember(key) { arrayOfNulls<LayoutCoordinates>(1) }
     // the map outlives every screen, so a row that leaves takes its entry with it instead of holding its whole screen
-    DisposableEffect(key) { onDispose { if (BackFlight.rows[key] === placed[0]) BackFlight.rows.remove(key) } }
+    DisposableEffect(key) {
+        onDispose {
+            if (BackFlight.rows[key] === placed[0]) {
+                BackFlight.rows.remove(key)
+                BackFlight.rowLeft(key)
+            }
+        }
+    }
     val place =
         Modifier.onGloballyPositioned { coordinates ->
             placed[0] = coordinates

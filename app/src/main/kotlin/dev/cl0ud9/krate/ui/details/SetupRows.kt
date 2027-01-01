@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +45,7 @@ internal fun MoreRows(
         if (guide.walkthrough.isNotEmpty()) WalkthroughRow(app, guide.walkthrough)
         guide.recommended?.let { picks ->
             SheetRow(
-                icon = rememberVectorPainter(Icons.Filled.AutoAwesome),
+                icon = rememberVectorPainter(Icons.Rounded.AutoAwesome),
                 title = "Recommended settings",
                 subtitle = recommendedSubtitle(app, picks),
                 onClick = onRecommended,
@@ -64,7 +64,7 @@ private fun WalkthroughRow(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     SheetRow(
-        icon = rememberVectorPainter(Icons.Filled.Checklist),
+        icon = rememberVectorPainter(Icons.Rounded.Checklist),
         title = "Step-by-step setup",
         subtitle = walkthroughSubtitle(app, steps),
         onClick = { open = true },
@@ -79,7 +79,7 @@ private fun TipsRow(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     SheetRow(
-        icon = rememberVectorPainter(Icons.Filled.Lightbulb),
+        icon = rememberVectorPainter(Icons.Rounded.Lightbulb),
         title = "Settings worth a look",
         subtitle = guide.settingsWhere?.let { "In $it" } ?: "${guide.tips.size} tips",
         onClick = { open = true },
@@ -94,7 +94,7 @@ private fun KeepRow(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     SheetRow(
-        icon = rememberVectorPainter(Icons.Filled.SettingsBackupRestore),
+        icon = rememberVectorPainter(Icons.Rounded.SettingsBackupRestore),
         title = "Keep your settings",
         subtitle = keepSubtitle(app, guide),
         onClick = { open = true },

@@ -140,8 +140,8 @@ private fun loadAvatar(context: Context): Bitmap? {
     if (!fresh) {
         runCatching {
             OkHttpClient().newCall(Request.Builder().url(AVATAR_URL).build()).execute().use { response ->
-                val bytes = response.body?.bytes()
-                if (response.isSuccessful && bytes != null) file.writeBytes(bytes)
+                val bytes = response.body.bytes()
+                if (response.isSuccessful) file.writeBytes(bytes)
             }
         }
     }

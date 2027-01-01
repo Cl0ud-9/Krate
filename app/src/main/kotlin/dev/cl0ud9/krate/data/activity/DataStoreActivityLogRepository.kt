@@ -30,6 +30,8 @@ private data class ActivityEntryDto(
     val timestampMillis: Long,
     val detail: String? = null,
     val packageName: String? = null,
+    val versionName: String? = null,
+    val buildKey: String? = null,
 )
 
 private fun ActivityEntryDto.toDomain(): ActivityEntry =
@@ -41,10 +43,22 @@ private fun ActivityEntryDto.toDomain(): ActivityEntry =
         timestampMillis = timestampMillis,
         detail = detail,
         packageName = packageName,
+        versionName = versionName,
+        buildKey = buildKey,
     )
 
 private fun ActivityEntry.toDto(): ActivityEntryDto =
-    ActivityEntryDto(id, appId, appName, action.name, timestampMillis, detail, packageName)
+    ActivityEntryDto(
+        id = id,
+        appId = appId,
+        appName = appName,
+        action = action.name,
+        timestampMillis = timestampMillis,
+        detail = detail,
+        packageName = packageName,
+        versionName = versionName,
+        buildKey = buildKey,
+    )
 
 // a small local history of completed installs/updates/uninstalls, capped to MAX_ENTRIES newest-first
 // - backs the Home screen's Recent activity section with real data instead of a permanent placeholder

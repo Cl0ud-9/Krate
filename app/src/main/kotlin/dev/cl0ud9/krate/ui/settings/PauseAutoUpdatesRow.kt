@@ -14,11 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +39,7 @@ import dev.cl0ud9.krate.platform.autoupdate.PauseLength
 import dev.cl0ud9.krate.platform.autoupdate.isOpenEnded
 import dev.cl0ud9.krate.platform.autoupdate.isPausedAt
 import dev.cl0ud9.krate.platform.autoupdate.pauseEndText
+import dev.cl0ud9.krate.ui.components.KrateDropdownMenu
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.ui.util.rememberClockUntil
 
@@ -62,7 +62,7 @@ internal fun PauseAutoUpdatesRow(
                 icon =
                     if (paused) {
                         rememberVectorPainter(
-                            Icons.Filled.PauseCircle,
+                            Icons.Rounded.PauseCircle,
                         )
                     } else {
                         painterResource(R.drawable.ic_update_rounded)
@@ -80,7 +80,7 @@ internal fun PauseAutoUpdatesRow(
         trailing = {
             Box {
                 PauseButton(paused = paused, enabled = paused || available) { if (paused) onResume() else menu = true }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                KrateDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     PauseLength.entries.forEach { length ->
                         DropdownMenuItem(
                             text = { Text(length.label) },
@@ -150,7 +150,7 @@ private fun PauseEndNote(text: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Filled.Schedule,
+                imageVector = Icons.Rounded.Schedule,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
                 modifier = Modifier.size(18.dp),

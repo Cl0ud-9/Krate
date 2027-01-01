@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -52,6 +53,10 @@ private const val READ_TIMEOUT_SECONDS = 30L
 // a dropped connection resumes from what's already on disk, after each of these pauses, before the download gives up
 private val DEFAULT_RETRY_DELAYS_MS = listOf(2_000L, 5_000L, 10_000L, 20_000L)
 
+// the saved token is for GitHub and nowhere else, whatever address a catalog entry names
+private fun isGitHubApi(url: String): Boolean =
+    url.toHttpUrlOrNull()?.let { it.isHttps && it.host == "api.github.com" } == true
+
 private fun downloadHttpClient(): OkHttpClient =
     OkHttpClient
         .Builder()
@@ -77,6 +82,7 @@ class OkHttpArtifactDownloader(
     private val credentialStore: GitHubCredentialStore,
     private val httpClient: OkHttpClient = downloadHttpClient(),
     private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
+    private val mayReceiveToken: (String) -> Boolean = ::isGitHubApi,
 ) : ArtifactDownloader {
     // one writer per file, and clearing the cache leaves a locked file alone
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -328,7 +334,7 @@ class OkHttpArtifactDownloader(
         token: String?,
     ): Request.Builder {
         val builder = Request.Builder().url(artifact.downloadUrl)
-        if (artifact.requiresAuth && token != null) {
+        if (artifact.requiresAuth && token != null && mayReceiveToken(artifact.downloadUrl)) {
             builder.header("Authorization", "Bearer $token")
             builder.header("Accept", "application/octet-stream")
         }

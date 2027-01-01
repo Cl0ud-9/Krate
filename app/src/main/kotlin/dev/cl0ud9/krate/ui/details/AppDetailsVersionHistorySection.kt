@@ -17,11 +17,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,7 +81,7 @@ internal fun VersionHistorySection(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeader(title = "Version history", icon = rememberVectorPainter(Icons.Filled.History))
+            SectionHeader(title = "Version history", icon = rememberVectorPainter(Icons.Rounded.History))
             // where each row sits, so the highlight under the picked one can glide to the next
             val rowSpans = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
             val selectedIndex = artifacts.indexOf(selectedArtifact)
@@ -167,19 +168,30 @@ private fun VersionRow(
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val patches = artifact.patchesVersionName
-            Text(
-                text = if (patches != null) "Build $patches" else artifact.versionName,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (patches != null) "Build $patches" else artifact.versionName,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                // one tag says enough: what's on the phone, else what's newest
+                tags.lastOrNull()?.let { VersionTag(it) }
+            }
+            // what tells this row apart. A build of Krate's own is its app version and theme; its date is on the
+            // release notes below once picked
             val details =
-                listOfNotNull(
-                    patches?.let { "Version ${artifact.versionName}" },
-                    artifact.label,
-                    artifact.publishedAtMillis?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) },
-                ) + tags
+                if (patches != null) {
+                    listOfNotNull(artifact.versionName, artifact.label).joinToString(", ")
+                } else {
+                    listOfNotNull(
+                        artifact.label,
+                        artifact.publishedAtMillis?.let {
+                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))
+                        },
+                    ).joinToString(", ")
+                }
             if (details.isNotEmpty()) {
                 Text(
-                    text = details.joinToString(", "),
+                    text = details,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -199,6 +211,18 @@ private fun VersionRow(
             }
         }
         VersionRowTrailing(isSelected = isSelected, withdrawn = artifact.withdrawn)
+    }
+}
+
+@Composable
+private fun VersionTag(text: String) {
+    Surface(shape = ShapeCache.pill, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }
 

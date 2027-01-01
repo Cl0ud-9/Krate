@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.ui.components.KrateSheet
+import dev.cl0ud9.krate.ui.components.ModalBlockShape
+import dev.cl0ud9.krate.ui.components.ModalTitle
+import dev.cl0ud9.krate.ui.components.rememberFullSheetState
 import dev.cl0ud9.krate.ui.navigation.glassRim
-import dev.cl0ud9.krate.ui.theme.ShapeCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,8 +53,7 @@ internal fun LicensesSheet(onDismiss: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     KrateSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        sheetState = rememberFullSheetState(),
     ) {
         Column(
             modifier =
@@ -62,11 +62,7 @@ internal fun LicensesSheet(onDismiss: () -> Unit) {
                     .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Licences",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            )
+            ModalTitle("Licences", Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
             LICENSES.forEach { entry ->
                 LicenseCard(
                     entry = entry,
@@ -86,8 +82,8 @@ private fun LicenseCard(
 ) {
     val chevron by animateFloatAsState(if (expanded) CHEVRON_EXPANDED_DEGREES else 0f, label = "licenseChevron")
     Surface(
-        modifier = Modifier.fillMaxWidth().glassRim(ShapeCache.rounded20),
-        shape = ShapeCache.rounded20,
+        modifier = Modifier.fillMaxWidth().glassRim(ModalBlockShape),
+        shape = ModalBlockShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column {

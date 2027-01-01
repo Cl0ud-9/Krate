@@ -80,7 +80,7 @@ private fun OfferCard(viewModel: AutoUpdateOfferViewModel) {
                 text =
                     "Krate can now install updates for the apps you got from it, a day after each release and " +
                         "while you're not using them. It never rolls an app back or erases its data, and any " +
-                        "app can stay manual. You can change this in Settings > Downloads & storage.",
+                        "app can stay manual. You can change this in Settings > Updates.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

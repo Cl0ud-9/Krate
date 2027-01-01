@@ -43,7 +43,8 @@ fun BesideOrBelow(
                 )
             }
         } else {
-            val below = sidePlaceable ?: return@Layout layout(constraints.maxWidth, mainPlaceable.height) {}
+            // not beside only happens with something to put below
+            val below = sidePlaceable
             val height = mainPlaceable.height + gapPx / 2 + below.height
             layout(constraints.maxWidth, height) {
                 mainPlaceable.placeRelative(0, 0)

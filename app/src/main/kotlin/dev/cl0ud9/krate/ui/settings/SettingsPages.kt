@@ -115,7 +115,11 @@ fun DownloadsStoragePage(
     var delaySheet by rememberSaveable { mutableStateOf(false) }
     val updateRows = UPDATE_ROWS + (if (autoUpdatesSupported) INSTALL_ROWS else 0)
     SettingsPage(scrollState, topContentPadding) {
-        SettingsSectionLabel("Automatic updates", first = true)
+        // one block, so nothing is left of the notice's room once it has folded away
+        Column {
+            NotificationsOffNotice()
+            SettingsSectionLabel("Automatic updates", first = true)
+        }
         AutomaticDownloadsRow(
             checked = automaticDownloads,
             onCheckedChange = viewModel::setAutomaticDownloads,

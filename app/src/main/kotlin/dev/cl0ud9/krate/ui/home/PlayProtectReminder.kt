@@ -35,7 +35,7 @@ import dev.cl0ud9.krate.ui.theme.ShapeCache
 internal fun PlayProtectReminder(
     modifier: Modifier = Modifier,
     onlyFor: String? = null,
-    // space it leaves below it when shown, folded away with it; for a page whose layout has no spacing of its own
+    // space it leaves above it when shown, folded away with it; for a page whose layout has no spacing of its own
     gap: Dp = 0.dp,
 ) {
     val context = LocalContext.current
@@ -53,7 +53,7 @@ internal fun PlayProtectReminder(
     // the app that was paused for, kept while the card folds away
     val pausedFor = remember(checks, changes) { PlayProtect.pausedForApp(context) }
     if (gap > 0.dp) {
-        FoldAway(visible = due, gap = gap) { ReminderCard(modifier, pausedFor, context) { checks++ } }
+        FoldAway(visible = due) { ReminderCard(modifier.padding(top = gap), pausedFor, context) { checks++ } }
     } else if (due) {
         ReminderCard(modifier, pausedFor, context) { checks++ }
     }

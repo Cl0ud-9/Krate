@@ -8,6 +8,7 @@ import dev.cl0ud9.krate.data.activity.INSTALL_FAILURE_PREFIX
 import dev.cl0ud9.krate.domain.model.ActivityAction
 import dev.cl0ud9.krate.domain.model.ActivityEntry
 import dev.cl0ud9.krate.domain.model.AppProfile
+import dev.cl0ud9.krate.domain.model.ArtifactInfo
 import dev.cl0ud9.krate.domain.model.InstallStatus
 import dev.cl0ud9.krate.domain.model.WaitingForUserStep
 import dev.cl0ud9.krate.domain.repository.buildKey
@@ -149,7 +150,7 @@ internal object AutoUpdateResults {
                 ?.let { container.artifactDownloader.deleteDownloadedFile(it) }
         }
         container.activityLogRepository.clearFailures(app.id)
-        log(context, app, ActivityAction.UPDATED, "Automatically, while you weren't using it")
+        log(context, app, ActivityAction.UPDATED, "Automatically, while you weren't using it", artifact)
         AutoUpdateNotices.updated(context, app.displayName)
     }
 
@@ -158,6 +159,7 @@ internal object AutoUpdateResults {
         app: AppProfile,
         action: ActivityAction,
         detail: String,
+        artifact: ArtifactInfo? = null,
     ) = context.appContainer().activityLogRepository.record(
         ActivityEntry(
             id = UUID.randomUUID().toString(),
@@ -167,6 +169,8 @@ internal object AutoUpdateResults {
             timestampMillis = System.currentTimeMillis(),
             detail = detail,
             packageName = app.packageName,
+            versionName = artifact?.versionName,
+            buildKey = artifact?.buildKey,
         ),
     )
 

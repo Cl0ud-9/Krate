@@ -192,6 +192,19 @@ private fun String.nextMarkerStart(marker: String): Int {
     return if (start != -1 && indexOf(marker, start + marker.length) != -1) start else -1
 }
 
+private fun Builder.appendLink(
+    label: String,
+    url: String,
+    colors: InlineSpanColors,
+) {
+    if (!isWebLink(url)) {
+        append(label)
+        return
+    }
+    val linkStyle = TextLinkStyles(style = SpanStyle(color = colors.link))
+    withLink(LinkAnnotation.Url(url, linkStyle)) { append(label) }
+}
+
 // **bold**, `code`, [text](url) links, and bare https:// URLs, processed together in one
 // left-to-right pass since any of them can appear first within the same line
 private fun Builder.appendWithInlineSpans(
@@ -221,10 +234,7 @@ private fun Builder.appendWithInlineSpans(
             earliest == linkStart -> {
                 val match = linkMatch!!
                 append(remaining.substring(0, match.range.first))
-                val linkStyle = TextLinkStyles(style = SpanStyle(color = colors.link))
-                withLink(LinkAnnotation.Url(match.groupValues[2], linkStyle)) {
-                    append(match.groupValues[1])
-                }
+                appendLink(match.groupValues[1], match.groupValues[2], colors)
                 remaining = remaining.substring(match.range.last + 1)
             }
 
@@ -264,6 +274,11 @@ private fun Builder.appendWithInlineSpans(
         }
     }
 }
+
+// release notes are written by whoever publishes the app, so only a web address is ever tappable: any other kind
+// could open a screen inside another app, or dial a number
+internal fun isWebLink(url: String): Boolean =
+    url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
 
 private val SPACED_PAREN_URL = Regex("""\(\s+(https?://\S+?)\s+\)""")
 

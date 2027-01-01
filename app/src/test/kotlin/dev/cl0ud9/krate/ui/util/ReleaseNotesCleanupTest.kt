@@ -62,6 +62,15 @@ class ReleaseNotesCleanupTest {
     }
 
     @Test
+    fun `unfolded notes open on the preview and keep the intro for last`() {
+        assertEquals(
+            "- a fix\n- another\n\nThanks for reading",
+            unfoldedNotes("Thanks for reading\n\n- a fix\n- another"),
+        )
+        assertEquals("Just a line", unfoldedNotes("Just a line"))
+    }
+
+    @Test
     fun `angle brackets that aren't tags survive, as in code`() {
         val notes = "- Added comparison operators (`>`, `>=`, `<`, `<=`)"
         assertEquals(notes, cleanReleaseNotes(notes))

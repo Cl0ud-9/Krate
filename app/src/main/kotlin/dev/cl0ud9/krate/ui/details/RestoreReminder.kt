@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.domain.model.AppGuide
 import dev.cl0ud9.krate.domain.model.AppProfile
-import dev.cl0ud9.krate.platform.backup.AppBackups
 import dev.cl0ud9.krate.platform.backup.AutoBackupRunner
 import dev.cl0ud9.krate.platform.backup.AutoBackupState
 import dev.cl0ud9.krate.platform.backup.BackupMode
@@ -36,17 +34,17 @@ internal fun RestoreReminder(
     val spec = guide.autoBackup
     val on = rememberAutoBackupOn()
     val state = autoBackupStateFor(app.packageName)
-    val saved = remember { AppBackups.read(context, app.packageName) }
-    val automatic = spec != null && on && saved != null
+    val saved = rememberSavedBackup(app.packageName)
+    val automatic = spec != null && on && saved.backup != null
     var tried by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(automatic) {
-        if (automatic && !tried && spec != null) {
+        if (automatic && !tried) {
             tried = true
             AutoBackupRunner.restore(context, app.packageName, spec)
         }
     }
     val restore = guide.restore
-    if (!automatic && restore == null) return
+    if (!saved.read || (!automatic && restore == null)) return
     val text = restoreText(state, automatic, restore)
     Surface(shape = ShapeCache.rounded12, color = MaterialTheme.colorScheme.primaryContainer) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

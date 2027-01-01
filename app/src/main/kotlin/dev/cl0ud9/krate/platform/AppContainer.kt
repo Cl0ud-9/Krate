@@ -28,7 +28,6 @@ import dev.cl0ud9.krate.domain.repository.AutoUpdateStore
 import dev.cl0ud9.krate.domain.repository.CatalogRepository
 import dev.cl0ud9.krate.domain.repository.KrateBaselineStore
 import dev.cl0ud9.krate.domain.repository.SettingsRepository
-import dev.cl0ud9.krate.domain.updateall.UpdateAllEngine
 import dev.cl0ud9.krate.platform.autoupdate.AutoUpdateStanding
 import dev.cl0ud9.krate.platform.packageinfo.InstalledPackageReader
 import dev.cl0ud9.krate.platform.packageinfo.PackageManagerInstalledPackageReader
@@ -41,7 +40,13 @@ import dev.cl0ud9.krate.platform.selfupdate.WhatsNewTracker
 import dev.cl0ud9.krate.platform.setup.SetupTransfer
 import dev.cl0ud9.krate.platform.tracked.TrackedAppInspector
 import dev.cl0ud9.krate.platform.work.AppWork
+import dev.cl0ud9.krate.platform.work.AppWorkSteps
+import dev.cl0ud9.krate.platform.work.QueueNotices
+import dev.cl0ud9.krate.platform.work.UpdateQueue
 import dev.cl0ud9.krate.security.apk.PackageManagerApkArchiveReader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
 
 // manual DI container, kept simple for phase 1, revisit once workers need injection
@@ -100,8 +105,6 @@ class AppContainer(
         PackageManagerInstalledPackageReader(context.applicationContext)
     val rollbackStore: RollbackStore = FileRollbackStore(context.applicationContext)
     val cleanInstallOrchestrator: CleanInstallOrchestrator = CleanInstallOrchestrator(installationEngine, rollbackStore)
-    val updateAllEngine: UpdateAllEngine =
-        UpdateAllEngine(artifactDownloader, installationEngine, cleanInstallOrchestrator)
     val krateUpdateChecker =
         KrateUpdateChecker(context.applicationContext, tokenProvider = { githubCredentialStore.getToken() })
     val krateSelfUpdateInstaller = KrateSelfUpdateInstaller(context.applicationContext, installationEngine)
@@ -125,6 +128,14 @@ class AppContainer(
             autoUpdateStore,
             catalogRepository,
             installedPackageReader,
+        )
+
+    // "Update all" and each row's Update button, one app after another
+    val updateQueue =
+        UpdateQueue(
+            AppWorkSteps(appWork, artifactDownloader, installedPackageReader, krateBaselineStore, catalogRepository),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            QueueNotices(context.applicationContext, downloadProgressNotifier),
         )
     val announcementDismissalStore: AnnouncementDismissalStore =
         DataStoreAnnouncementDismissalStore(context.applicationContext)

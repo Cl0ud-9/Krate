@@ -1,7 +1,7 @@
 package dev.cl0ud9.krate.ui.details
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +40,7 @@ internal fun RecommendedInstallPrompt(
         header =
             KrateDialogHeader(
                 tag = "Fresh install",
-                icon = rememberVectorPainter(Icons.Filled.AutoAwesome),
+                icon = rememberVectorPainter(Icons.Rounded.AutoAwesome),
                 title = "Start with Krate's picks?",
                 body = installPromptBody(app, recommended.summary),
             ),

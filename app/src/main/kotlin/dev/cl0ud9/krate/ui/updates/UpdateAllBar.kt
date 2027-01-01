@@ -21,23 +21,38 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.platform.autoupdate.autoUpdatesSupported
+import dev.cl0ud9.krate.platform.work.QueueState
 import dev.cl0ud9.krate.ui.components.KrateLinearProgress
 import dev.cl0ud9.krate.ui.components.SectionHeader
 import dev.cl0ud9.krate.ui.components.fadeThrough
+import dev.cl0ud9.krate.ui.components.rememberAppWork
+import dev.cl0ud9.krate.ui.components.workLine
+import dev.cl0ud9.krate.ui.components.workProgress
 import dev.cl0ud9.krate.ui.navigation.glassRim
 import dev.cl0ud9.krate.ui.navigation.heroGlow
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.voice.Moment
 import dev.cl0ud9.krate.voice.rememberKrateLeadIn
 
+// how many of the waiting updates Krate can put on itself, and how many would erase data first
+data class UpdateCounts(
+    val inPlace: Int,
+    val needReinstall: Int,
+)
+
+class UpdateAllActions(
+    val onStart: () -> Unit,
+    val onStop: () -> Unit,
+    val onDismissResult: () -> Unit,
+)
+
 // section 23 + 42.21 of the spec: Update All as its own card above the pending list, with a running
 // status while it works and a result summary when it's done - not a silent all-or-nothing batch
 @Composable
 fun UpdateAllBar(
-    state: UpdateAllUiState,
-    pendingCount: Int,
-    onStart: () -> Unit,
-    onDismissResult: () -> Unit,
+    state: QueueState,
+    counts: UpdateCounts,
+    actions: UpdateAllActions,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -60,9 +75,9 @@ fun UpdateAllBar(
             ) { shown ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (shown) {
-                        is UpdateAllUiState.Idle -> IdleContent(pendingCount = pendingCount, onStart = onStart)
-                        is UpdateAllUiState.Running -> RunningContent(shown)
-                        is UpdateAllUiState.Done -> DoneContent(shown, onDismissResult)
+                        is QueueState.Idle -> IdleContent(counts, actions.onStart)
+                        is QueueState.Running -> RunningContent(shown, actions.onStop)
+                        is QueueState.Done -> DoneContent(shown, actions.onDismissResult)
                     }
                 }
             }
@@ -72,7 +87,7 @@ fun UpdateAllBar(
 
 @Composable
 private fun IdleContent(
-    pendingCount: Int,
+    counts: UpdateCounts,
     onStart: () -> Unit,
 ) {
     SectionHeader(
@@ -82,52 +97,75 @@ private fun IdleContent(
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     )
     Text(
-        text =
-            when {
-                pendingCount <= 1 -> "Downloads and installs the pending update."
-                // Android 12 and newer let apps Krate installed update without a prompt
-                autoUpdatesSupported ->
-                    "Updates each app in turn, dependencies first. Apps Krate installed update without asking; " +
-                        "Android asks you to confirm the rest."
-                else -> "Updates each app in turn, dependencies first. Android asks you to confirm each one."
-            },
+        text = updateAllExplanation(counts, autoUpdatesSupported),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
-        Text(if (pendingCount > 1) "Update all ($pendingCount)" else "Update")
+    if (counts.inPlace > 0) {
+        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
+            Text(if (counts.inPlace > 1) "Update all (${counts.inPlace})" else "Update")
+        }
+    }
+}
+
+// says what the button will do, and which updates it leaves alone and why
+internal fun updateAllExplanation(
+    counts: UpdateCounts,
+    installsWithoutAsking: Boolean,
+): String {
+    val left = counts.needReinstall
+    val others = if (left == 1) "1 app needs" else "$left apps need"
+    val does =
+        when {
+            counts.inPlace == 0 -> null
+            counts.inPlace == 1 -> "Downloads and installs the pending update."
+            // Android 12 and newer let apps Krate installed update without a prompt
+            installsWithoutAsking ->
+                "Updates each app in turn, dependencies first. Apps Krate installed update without asking; " +
+                    "Android asks you to confirm the rest."
+            else -> "Updates each app in turn, dependencies first. Android asks you to confirm each one."
+        }
+    return when {
+        does == null -> {
+            val these = if (left == 1) "This one needs" else "These need"
+            "$these a reinstall, which erases its data. Open the app's page to do it."
+        }
+        left == 0 -> does
+        else -> "$does $others a reinstall that erases data, so it's left for you."
     }
 }
 
 @Composable
-private fun RunningContent(state: UpdateAllUiState.Running) {
+private fun RunningContent(
+    state: QueueState.Running,
+    onStop: () -> Unit,
+) {
     SectionHeader(
-        title = "Update all",
+        title = "Updating",
         icon = painterResource(R.drawable.ic_system_update_alt_rounded),
         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     )
     Text(
-        text = "${state.currentIndex + 1} of ${state.total}: ${state.currentApp.displayName}",
+        text = "${state.position} of ${state.total}: ${state.current.displayName}",
         style = MaterialTheme.typography.bodyMedium,
     )
+    val work = rememberAppWork(state.current.id)
     Text(
-        text = state.statusLabel,
+        text = if (state.stopping) "Stopping after this one..." else workLine(work) ?: "Getting ready...",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    // currentIndex/total is whole-app granularity (which app we're on), not real progress within
-    // it - for the common single-pending-app case that fraction is stuck at 0 for the entire run,
-    // which is why this rendered as a flat, non-wavy line rather than genuinely animating.
-    // Indeterminate matches every other in-progress state in the app (Installing/Verifying/
-    // Uninstalling all use this same shared component) instead of a determinate bar with nothing
-    // real to report
-    KrateLinearProgress(progress = null)
+    // a real share while it downloads, the usual endless bar while it's checked and installed
+    KrateLinearProgress(progress = workProgress(work)?.takeIf { it >= 0f })
+    TextButton(onClick = onStop, enabled = !state.stopping) {
+        Text("Stop")
+    }
 }
 
 @Composable
 private fun DoneContent(
-    state: UpdateAllUiState.Done,
+    state: QueueState.Done,
     onDismissResult: () -> Unit,
 ) {
     val succeeded = state.outcomes.count { it.succeeded }
@@ -157,10 +195,10 @@ private fun DoneContent(
             else -> Moment.PARTLY_INSTALLED
         }
     val fact =
-        if (failed == 0) {
-            "All $succeeded app${if (succeeded == 1) "" else "s"} updated."
-        } else {
-            "$succeeded updated, $failed failed."
+        when {
+            state.stopped -> "Stopped. $succeeded updated, $failed failed."
+            failed == 0 -> "All $succeeded app${if (succeeded == 1) "" else "s"} updated."
+            else -> "$succeeded updated, $failed failed."
         }
     Text(
         text = rememberKrateLeadIn(moment, fact, key = "$succeeded/$failed"),

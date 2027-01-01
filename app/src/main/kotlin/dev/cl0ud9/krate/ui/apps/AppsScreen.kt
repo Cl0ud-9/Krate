@@ -7,21 +7,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,9 +33,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cl0ud9.krate.R
+import dev.cl0ud9.krate.domain.model.AppProfile
 import dev.cl0ud9.krate.ui.components.AppListItem
 import dev.cl0ud9.krate.ui.components.EmptyState
 import dev.cl0ud9.krate.ui.components.KrateMessage
@@ -42,8 +50,9 @@ import dev.cl0ud9.krate.ui.components.KratePullToRefreshBox
 import dev.cl0ud9.krate.ui.components.LocalNavBarClearance
 import dev.cl0ud9.krate.ui.components.PatientLoadingIndicator
 import dev.cl0ud9.krate.ui.components.RefreshFailureSnackbar
-import dev.cl0ud9.krate.ui.components.RefreshPillButton
 import dev.cl0ud9.krate.ui.components.rememberRefreshMessageGlass
+import dev.cl0ud9.krate.ui.components.rowUpdateFor
+import dev.cl0ud9.krate.ui.navigation.LocalTabInFront
 import dev.cl0ud9.krate.ui.navigation.glassSource
 import dev.cl0ud9.krate.ui.util.RefreshOnResume
 import dev.cl0ud9.krate.ui.util.StaggeredAppear
@@ -64,6 +73,8 @@ fun rememberAppsViewModel(): AppsViewModel =
             container.catalogRepository,
             container.installedPackageReader,
             container.githubCredentialStore,
+            container.krateBaselineStore,
+            container.updateQueue,
         )
     }
 
@@ -109,8 +120,14 @@ fun AppsScreen(onAppClick: (String) -> Unit) {
             onRefresh = viewModel::refreshFromNetwork,
             modifier = Modifier.fillMaxSize().glassSource(pageGlass, MaterialTheme.colorScheme.background),
         ) {
-            AppsContent(uiState = uiState, isRefreshing = isRefreshing, viewModel = viewModel, onAppClick = onAppClick)
+            val queued by viewModel.queued.collectAsStateWithLifecycle()
+            AppsContent(uiState, RowUpdates(queued, viewModel::update), onAppClick)
         }
+        AccessibleRefresh(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refreshFromNetwork,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
         val context = LocalContext.current
         RefreshFailureSnackbar(
             refreshFailed = viewModel.refreshFailed,
@@ -133,8 +150,7 @@ fun AppsScreen(onAppClick: (String) -> Unit) {
 @Composable
 private fun AppsContent(
     uiState: AppsUiState,
-    isRefreshing: Boolean,
-    viewModel: AppsViewModel,
+    updating: RowUpdates,
     onAppClick: (String) -> Unit,
 ) {
     AnimatedContent(
@@ -160,55 +176,74 @@ private fun AppsContent(
             is AppsUiState.Empty -> {
                 EmptyState(
                     modifier = Modifier.padding(bottom = LocalNavBarClearance.current),
-                    icon = rememberVectorPainter(Icons.Filled.Apps),
+                    icon = rememberVectorPainter(Icons.Rounded.Apps),
                     title = rememberKrateLine(Moment.EMPTY_CATALOG),
                     subtitle = "Apps will appear here once the catalog is populated.",
                 )
             }
 
-            is AppsUiState.Content ->
-                AppsList(state = state, isRefreshing = isRefreshing, viewModel = viewModel, onAppClick = onAppClick)
+            is AppsUiState.Content -> AppsList(state = state, updating = updating, onAppClick = onAppClick)
         }
     }
+}
+
+// what the rows need to offer their updates
+private class RowUpdates(
+    val queued: Set<String>,
+    val onUpdate: (AppProfile) -> Unit,
+)
+
+// a screen reader can't pull the list down, so refreshing gets a button only it can find: nothing to see and no touches
+// taken, lying in the blank space above the first row
+@Composable
+private fun AccessibleRefresh(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier.fillMaxWidth().height(LIST_PADDING).semantics {
+                contentDescription = "Refresh apps"
+                if (isRefreshing) stateDescription = "Refreshing"
+                role = Role.Button
+                onClick {
+                    onRefresh()
+                    true
+                }
+            },
+    )
 }
 
 // the catalog's apps, alphabetical, each rising in once when the list first shows
 @Composable
 private fun AppsList(
     state: AppsUiState.Content,
-    isRefreshing: Boolean,
-    viewModel: AppsViewModel,
+    updating: RowUpdates,
     onAppClick: (String) -> Unit,
 ) {
     val listShownAt = rememberListShownAt()
     var adding by rememberSaveable { mutableStateOf(false) }
+    val add = {
+        adding = true
+        KrateMemory.addHintDone = true
+    }
     val filter = rememberNeedFilter(state.apps)
     val shownApps = filter.shown
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp).plusBottom(LocalNavBarClearance.current),
+        contentPadding = PaddingValues(LIST_PADDING).plusBottom(LocalNavBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "apps-header") {
-            AppsListHeader(
-                appCount = state.apps.size,
-                isRefreshing = isRefreshing,
-                onRefresh = viewModel::refreshFromNetwork,
-            )
-        }
-
         if (filter.canSearch) item(key = "search") { AppSearchField(filter, Modifier.animateItem()) }
 
         if (filter.needs.isNotEmpty()) item(key = "need-chips") { NeedChips(filter, Modifier.animateItem()) }
 
-        // until the header's "+" has been found: the two ways to get an app that isn't here
+        // until the header's "+" has been found: a way to get an app that isn't here
         if (!KrateMemory.addHintDone) {
             item(key = "add-hint") {
                 AddAppHint(
-                    onOpen = {
-                        adding = true
-                        KrateMemory.addHintDone = true
-                    },
+                    onOpen = add,
                     onDismiss = { KrateMemory.addHintDone = true },
                     modifier = Modifier.animateItem(),
                 )
@@ -217,69 +252,60 @@ private fun AppsList(
 
         itemsIndexed(shownApps, key = { _, app -> app.id }) { index, app ->
             StaggeredAppear(index = index, listShownAt = listShownAt, modifier = Modifier.animateItem()) {
-                AppListItem(
-                    app = app,
-                    installed = app.packageName in state.installedPackageNames,
-                    // a fast double-tap could otherwise reach the nav controller twice
-                    // before the first navigate() call's recomposition landed, pushing
-                    // App Details onto the back stack twice
-                    onClick = rememberDebouncedOnClick(onClick = { onAppClick(app.id) }),
-                    place = "apps",
-                )
+                AppsRow(app, state, updating, onAppClick)
             }
         }
-        appsListFooter(filter, shownApps.size, listShownAt, onAppClick)
+        if (shownApps.isEmpty() && filter.query.isNotBlank()) {
+            item(key = "no-match") { NoMatch(filter.query.trim(), onAdd = add, modifier = Modifier.animateItem()) }
+        }
     }
-    if (adding) AddAppFlow(onOpenApp = onAppClick, onDone = { adding = false })
+    // the tab stays loaded when another comes in front, so its sheet steps aside with it
+    if (adding && LocalTabInFront.current) AddAppFlow(onOpenApp = onAppClick, onDone = { adding = false })
 }
 
-// what ends the list: a word when a search found nothing, and the one nudge about apps that aren't here
-private fun LazyListScope.appsListFooter(
-    filter: NeedFilter,
-    shownCount: Int,
-    listShownAt: Long,
+@Composable
+private fun AppsRow(
+    app: AppProfile,
+    state: AppsUiState.Content,
+    updating: RowUpdates,
     onAppClick: (String) -> Unit,
 ) {
-    if (shownCount == 0 && filter.query.isNotBlank()) {
-        item(key = "no-match") {
-            Text(
-                text =
-                    "Nothing matches \"${filter.query.trim()}\". Try another word, or use Add app to bring your own.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp).animateItem(),
-            )
-        }
-    }
-    // the top hint teaches the Add button first, then this card takes over, so only one of them is up at a time
-    if (KrateMemory.addHintDone) {
-        item(key = "suggest") {
-            StaggeredAppear(index = shownCount, listShownAt = listShownAt, modifier = Modifier.animateItem()) {
-                SuggestAppCard(onOpenApp = onAppClick)
-            }
-        }
-    }
+    // a fast double-tap could otherwise reach the nav controller twice before the first navigate() call's
+    // recomposition landed, pushing App Details onto the back stack twice
+    val open = rememberDebouncedOnClick(onClick = { onAppClick(app.id) })
+    val waiting = state.updates[app.id]
+    AppListItem(
+        app = app,
+        installed = app.packageName in state.installedPackageNames,
+        onClick = open,
+        place = "apps",
+        row =
+            rowUpdateFor(
+                update = waiting?.update,
+                packageName = app.packageName,
+                queued = app.id in updating.queued,
+                onUpdate = { waiting?.let { updating.onUpdate(it.app) } },
+                onOpenPage = open,
+            ),
+    )
 }
 
-// the catalog's count on one side, the refresh pill on the other - always visible, not tucked away
+// a search that found nothing, with the way to bring the app in yourself right under it
 @Composable
-private fun AppsListHeader(
-    appCount: Int,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
+private fun NoMatch(
+    query: String,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(modifier = modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
         Text(
-            text = if (appCount == 1) "1 app in the Krate" else "$appCount apps in the Krate",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            text = "Nothing matches \"$query\". Try another word, or add it with a link.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        RefreshPillButton(isRefreshing = isRefreshing, onClick = onRefresh)
+        TextButton(onClick = onAdd) { Text("Add app") }
     }
 }
 
+private val LIST_PADDING = 16.dp
 private const val CONTENT_FADE_MS = 220

@@ -30,7 +30,11 @@ private const val HALF = 0.5f
 // a card's glass edge while glass is on: a thin light round its rim, brightest at the top left where light falls and
 // again faintly at the bottom right, like the rim on Krate's floating glass. The card stays solid, so text stays crisp
 @Composable
-fun Modifier.glassRim(shape: Shape): Modifier {
+fun Modifier.glassRim(
+    shape: Shape,
+    // for a piece as wide as the screen, where a light from one corner makes its two sides look unalike
+    litFromTop: Boolean = false,
+): Modifier {
     if (!LocalLiquidGlass.current) return this
     val dark = MaterialTheme.colorScheme.surface.luminance() < HALF
     val near = Color.White.copy(alpha = if (dark) GlassTokens.RIM_DARK else GlassTokens.RIM_LIGHT)
@@ -40,11 +44,15 @@ fun Modifier.glassRim(shape: Shape): Modifier {
         val inner = Size(size.width - width, size.height - width)
         val outline = shape.createOutline(inner, layoutDirection, this)
         val light =
-            Brush.linearGradient(
-                listOf(near, Color.Transparent, far),
-                Offset.Zero,
-                Offset(size.width, size.height),
-            )
+            if (litFromTop) {
+                Brush.verticalGradient(listOf(near, Color.Transparent))
+            } else {
+                Brush.linearGradient(
+                    listOf(near, Color.Transparent, far),
+                    Offset.Zero,
+                    Offset(size.width, size.height),
+                )
+            }
         onDrawWithContent {
             drawContent()
             translate(width / 2, width / 2) { drawOutline(outline, light, style = Stroke(width)) }

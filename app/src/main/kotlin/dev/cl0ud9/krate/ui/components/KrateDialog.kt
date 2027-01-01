@@ -35,10 +35,9 @@ fun KrateDialog(
 ) {
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
         Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).glassRim(ShapeCache.rounded32),
-            shape = ShapeCache.rounded32,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).glassRim(ModalShape),
+            shape = ModalShape,
+            color = modalColor,
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -47,9 +46,9 @@ fun KrateDialog(
                 HeaderBlock(header)
                 if (detail != null) {
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = ShapeCache.rounded24,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth().glassRim(ModalBlockShape),
+                        shape = ModalBlockShape,
+                        color = modalBlockColor,
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -67,9 +66,9 @@ fun KrateDialog(
 @Composable
 private fun HeaderBlock(header: KrateDialogHeader) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = ShapeCache.rounded24,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().glassRim(ModalBlockShape),
+        shape = ModalBlockShape,
+        color = modalBlockColor,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -95,7 +94,7 @@ private fun HeaderBlock(header: KrateDialogHeader) {
                     )
                 }
             }
-            Text(text = header.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            ModalTitle(header.title)
             Text(
                 text = header.body,
                 style = MaterialTheme.typography.bodyMedium,

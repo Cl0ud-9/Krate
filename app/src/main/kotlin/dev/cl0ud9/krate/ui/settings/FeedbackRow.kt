@@ -15,8 +15,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -35,10 +35,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -48,6 +46,7 @@ import dev.cl0ud9.krate.ui.components.BusyButtonContent
 import dev.cl0ud9.krate.ui.components.Swap
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.ui.util.MAX_ISSUE_URL_LENGTH
+import dev.cl0ud9.krate.ui.util.copyText
 import dev.cl0ud9.krate.ui.util.githubNewIssueUrl
 import dev.cl0ud9.krate.ui.util.issueTitle
 import dev.cl0ud9.krate.ui.util.krateViewModel
@@ -126,7 +125,6 @@ private fun FeedbackRowContent(
     onGenerateReport: () -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val footer = rememberFeedbackFooter()
     // grows to a few lines, then scrolls inside itself without moving the page
     val feedback = rememberTextFieldState(state.feedbackText)
@@ -172,7 +170,7 @@ private fun FeedbackRowContent(
         onClick = {
             val issue = feedbackIssue(state.feedbackText, report, footer)
             // a report too long for a link goes to the clipboard, and the issue says to paste it in
-            if (issue.reportOnClipboard && report != null) clipboard.setText(AnnotatedString(report))
+            if (issue.reportOnClipboard && report != null) context.copyText(report)
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, issue.url.toUri())) }
         },
         modifier = Modifier.fillMaxWidth(),
@@ -184,16 +182,15 @@ private fun FeedbackRowContent(
 @Composable
 private fun DiagnosticReportPreview(report: String) {
     val reportScroll = rememberScrollState()
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
-                onClick = { clipboard.setText(AnnotatedString(report)) },
+                onClick = { context.copyText(report) },
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(
-                    painter = rememberVectorPainter(Icons.Filled.ContentCopy),
+                    painter = rememberVectorPainter(Icons.Rounded.ContentCopy),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -204,7 +201,7 @@ private fun DiagnosticReportPreview(report: String) {
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(
-                    painter = rememberVectorPainter(Icons.Filled.Share),
+                    painter = rememberVectorPainter(Icons.Rounded.Share),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

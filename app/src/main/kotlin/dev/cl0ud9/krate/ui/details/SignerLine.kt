@@ -5,12 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,9 +48,11 @@ internal fun SignerLine(signerHex: String?) {
     val context = LocalContext.current
     TextButton(
         onClick = { context.copyFingerprint(full) },
-        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+        contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+        // the icon stays in line with the text above, the highlight gets room round it
+        modifier = Modifier.offset(x = (-12).dp),
     ) {
-        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text("Copy signing fingerprint", style = MaterialTheme.typography.labelLarge)
     }

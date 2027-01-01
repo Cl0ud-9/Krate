@@ -270,7 +270,7 @@ class KrateBackupService : AccessibilityService() {
         walked: WalkResult,
     ): AutoBackupState {
         val text = walked.text
-        if (!text.isNullOrBlank()) AppBackups.save(this, job.packageName, text)
+        if (!text.isNullOrBlank()) keepBackup(job.packageName, text)
         if (job.mode == BackupMode.APPLY) job.revision?.let { RecommendedMarks.applied(this, job.packageName, it) }
         return AutoBackupState.Done(
             job.packageName,
@@ -281,6 +281,12 @@ class KrateBackupService : AccessibilityService() {
             appSaid = walked.appSaid,
         )
     }
+
+    // a copy that couldn't be written stops the job, so it's never reported as backed up
+    private fun keepBackup(
+        packageName: String,
+        text: String,
+    ) = check(AppBackups.save(this, packageName, text)) { "Krate couldn't save the backup on this phone." }
 
     // first, any app holding an address wanted here lets go of it; then Android's "Open by default" page for the app,
     // the wanted addresses ticked in its "Add link" box, then Add. Only the addresses asked for are touched, and one
@@ -471,7 +477,7 @@ class KrateBackupService : AccessibilityService() {
             tap(job.packageName, UiTarget(text = job.spec.close))
             return WalkResult()
         }
-        if (own.isNotBlank()) AppBackups.save(this, job.packageName, own)
+        if (own.isNotBlank()) keepBackup(job.packageName, own)
         val braces = SettingsText.usesBraces(own, picks)
         // the app ends up with exactly the picks: what they don't mention is reset, and the copy kept above is the
         // way back

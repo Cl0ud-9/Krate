@@ -60,7 +60,7 @@ happy Diwali, or look back at your week. Prefer it quiet? Turn off **Playful mes
 | 🔔 **Updates find you** | A background check every few hours and a notification when something new lands. Updates can download ahead of time on Wi-Fi, and install themselves while you're not using the app: right away, or from 3 hours to a week after release. Any app can stay manual or skip a version. |
 | 🏃 **Downloads that keep going** | Leave the app's page or switch apps mid-download and it carries on, with progress in the Apps list and the notification. A dropped connection picks up where it stopped. |
 | 🕰️ **Version history** | A new build misbehaving? Pick an older one from the list and go back. |
-| 💾 **Automatic backups** | If you turn them on, Krate saves an app's settings before a reinstall from scratch and puts them back after. |
+| 💾 **Back up before reinstalls** | If you turn it on, Krate saves an app's settings before a reinstall from scratch and puts them back after. |
 | 🛟 **Safe clean installs** | When an update can't go on top, Krate keeps a copy of the current version and puts it back if anything fails. |
 | 🎨 **Looks the part** | Material 3 Expressive with Material You colours, light and dark themes, a floating or full-width nav bar, optional liquid glass and a proper landscape layout. It stays readable with large text and display sizes. |
 | 🛡️ **Play Protect, explained** | If Play Protect stops an install, Krate shows you the way past it for that app and reminds you to turn scanning back on. |
@@ -80,7 +80,7 @@ happy Diwali, or look back at your week. Prefer it quiet? Turn off **Playful mes
 | **App Cache Cleaner** | Clears every app's cache in one go, no root needed | [bmx666/android-appcachecleaner](https://github.com/bmx666/android-appcachecleaner) |
 | **MicroG RE** | Google account sign-in for apps that need it, without Google Play services | [MorpheApp/MicroG-RE](https://github.com/MorpheApp/MicroG-RE) |
 
-Know an app that belongs here? Suggest it from **Settings > Suggest an app**, or
+Know an app that belongs here? Suggest it from **Add app > Suggest it for everyone** on the Apps tab, or
 [open an issue](https://github.com/Cl0ud-9/Krate/issues/new).
 
 ## Get Krate
@@ -141,7 +141,7 @@ GitHub releases ──► catalog (built every 2 hours, signed) ──► Krate 
   track from there.
 - If you add a GitHub token, it's stored encrypted on your device and only ever sent to GitHub.
 - Diagnostic reports are only created when you ask for one, and you choose where to send them.
-- Automatic backups are off until you turn them on. They use Android's accessibility access only while a backup runs,
+- Back up before reinstalls is off until you turn it on. It uses Android's accessibility access only while a backup runs,
   only inside the app being backed up, and the backups stay on your phone.
 
 ## FAQ
@@ -151,7 +151,7 @@ GitHub releases ──► catalog (built every 2 hours, signed) ──► Krate 
 
 Only updates, and only if you want it. Every new app needs your tap and Android's confirmation. With automatic
 updates on, updates to apps Krate installed go on by themselves a day after release, while you're not using the
-app. In <b>Settings > Downloads & storage</b> you can pick a different wait, pause them, or switch them off, and each
+app. In <b>Settings > Updates</b> you can pick a different wait, pause them, or switch them off, and each
 app can stay manual in its details.
 </details>
 
@@ -165,9 +165,9 @@ list and the notification, and a dropped connection resumes where it stopped ins
 <details>
 <summary><b>Can I add an app that isn't in the Krate?</b></summary>
 
-Yes. Tap <b>Add app</b> on the Apps tab and either suggest it for the Krate, or track it yourself from GitHub, Codeberg
+Yes. Tap <b>Add app</b> on the Apps tab and paste its link to track it yourself from GitHub, Codeberg
 or GitLab. A tracked app gets updates like any other, but only from builds signed by the same developer as the first
-one you added.
+one you added. From the same sheet you can also suggest it for everyone.
 </details>
 
 <details>
@@ -180,7 +180,7 @@ back, turn off <b>Hide Krate's icon</b> in <b>Settings > Appearance</b>.
 <details>
 <summary><b>Can I use mobile data for automatic downloads?</b></summary>
 
-Yes, in <b>Settings > Downloads & storage > Use mobile data too</b>. It's off by default, and it never runs while
+Yes, in <b>Settings > Updates > Use mobile data too</b>. It's off by default, and it never runs while
 roaming, with Data Saver on, or in Battery Saver.
 </details>
 

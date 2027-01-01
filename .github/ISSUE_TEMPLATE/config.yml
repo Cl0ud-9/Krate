@@ -1,4 +1,4 @@
-# blank issues stay on: Krate's own "Feedback & bug reports" and "Suggest an app" open a pre-filled blank issue
+# blank issues stay on: Krate's own "Feedback & bug reports" and "Suggest it for everyone" open a pre-filled blank issue
 blank_issues_enabled: true
 contact_links:
   - name: Ask a question

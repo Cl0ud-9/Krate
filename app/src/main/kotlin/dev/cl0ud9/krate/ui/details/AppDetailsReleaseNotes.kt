@@ -1,26 +1,30 @@
 package dev.cl0ud9.krate.ui.details
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.snap
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,10 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,19 +48,22 @@ import dev.cl0ud9.krate.domain.model.ArtifactInfo
 import dev.cl0ud9.krate.domain.repository.Baseline
 import dev.cl0ud9.krate.domain.repository.isNewerThan
 import dev.cl0ud9.krate.ui.components.SectionHeader
-import dev.cl0ud9.krate.ui.components.fadeThrough
+import dev.cl0ud9.krate.ui.components.swapTransition
 import dev.cl0ud9.krate.ui.navigation.glassRim
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.ui.util.formatMarkdownLite
 import dev.cl0ud9.krate.ui.util.releaseNotesPreview
+import dev.cl0ud9.krate.ui.util.unfoldedNotes
 import java.text.DateFormat
 import java.util.Date
 
 private const val COLLAPSED_LINES = 6
 private val CARD_PADDING = 16.dp
-private const val MISSING = "No release notes for this version."
+internal const val MISSING = "No release notes for this version."
 private const val MISSING_WITH_LINK = "No notes here for this version."
-private const val DIVIDER_ALPHA = 0.4f
+internal const val NOTES_DIVIDER_ALPHA = 0.4f
+private val ACTION_GAP_ABOVE = 10.dp
+private val ACTION_GAP_BELOW = 10.dp
 private val RELEASE_ASSET_URL = Regex("https://github\\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/[^/]+")
 
 // every build between the installed one and the selected one when that's an update, otherwise just the selected one
@@ -80,18 +90,27 @@ internal fun releaseNotesBuilds(
 internal fun ReleaseNotesSection(
     app: AppProfile,
     builds: List<ArtifactInfo>,
-    onCollapse: () -> Unit = {},
+    // the page's scroll, so it can travel up with the notes as they fold away
+    scroll: ScrollState,
+    onToggle: () -> Unit,
 ) {
-    // a different pick starts from the preview again
-    var expanded by remember(app.id, builds.firstOrNull()) { mutableStateOf(false) }
+    // stays as the person left it when another build is picked
+    var expanded by remember(app.id) { mutableStateOf(false) }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val truncated =
             rememberPreviewTruncated(
                 builds.firstOrNull()?.let { notesFor(app, builds, it) },
                 maxWidth - CARD_PADDING * 2,
             )
-        NotesCard(app, builds, expanded, truncated, onToggle = {
-            if (expanded) onCollapse()
+        val label =
+            when {
+                expanded && (truncated || builds.size > 1) -> "Show less"
+                builds.size > 1 -> "Show all ${builds.size} versions"
+                truncated -> "Show more"
+                else -> null
+            }
+        NotesCard(app, builds, label, NotesFold(expanded, scroll), onToggle = {
+            onToggle()
             expanded = !expanded
         })
     }
@@ -101,78 +120,50 @@ internal fun ReleaseNotesSection(
 private fun NotesCard(
     app: AppProfile,
     builds: List<ArtifactInfo>,
-    expanded: Boolean,
-    truncated: Boolean,
+    label: String?,
+    fold: NotesFold,
     onToggle: () -> Unit,
 ) {
-    val shown = if (expanded) builds else builds.take(1)
-    val missingPage = shown.firstOrNull()?.takeIf { notesFor(app, builds, it) == null }?.releasePageUrl()
+    val missingPage = builds.firstOrNull()?.takeIf { notesFor(app, builds, it) == null }?.releasePageUrl()
+    // where the card starts on screen, to know whether folding it away has to bring the page along
+    val top = remember { floatArrayOf(0f) }
     Card(
-        modifier = Modifier.fillMaxWidth().animateContentSize().glassRim(ShapeCache.rounded16),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .glassRim(ShapeCache.rounded16)
+                .onGloballyPositioned { top[0] = it.positionInWindow().y },
         shape = ShapeCache.rounded16,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(modifier = Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(start = CARD_PADDING, end = CARD_PADDING, top = CARD_PADDING)) {
             SectionHeader(
                 title = if (builds.size > 1) "What's new since yours" else "Release notes",
-                icon = rememberVectorPainter(Icons.Filled.Description),
+                icon = rememberVectorPainter(Icons.Rounded.Description),
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             )
-            // a different build picked above fades its notes in for the old ones; the card's own size animation eases
-            // the height, so this one only swaps. Showing more of the same build updates in place
+            Spacer(modifier = Modifier.height(12.dp))
+            FoldingNotes(app, builds, fold) { top[0] }
+            // eases only when the button comes or goes; a changed wording just changes
             AnimatedContent(
-                targetState = builds,
-                contentKey = { list -> list.firstOrNull()?.let { it.versionName to it.buildId } },
-                transitionSpec = {
-                    fadeThrough<List<ArtifactInfo>>()().using(
-                        SizeTransform(clip = false) { _, _ -> snap() },
-                    )
-                },
-                contentAlignment = Alignment.TopStart,
-                label = "release-notes",
-            ) { picked ->
-                val pickedShown = if (expanded) picked else picked.take(1)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (pickedShown.isEmpty()) {
-                        NotesBody(text = MISSING, collapsed = !expanded)
-                    }
-                    pickedShown.forEachIndexed { index, build ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
-                            )
-                        }
-                        BuildNotes(
-                            build = build,
-                            notes = notesFor(app, picked, build),
-                            collapsed = !expanded,
-                        )
-                    }
-                }
-            }
-            NotesActionSlot(
-                label =
-                    when {
-                        expanded -> "Show less"
-                        builds.size > 1 -> "Show all ${builds.size} versions"
-                        truncated -> "Show more"
-                        else -> null
-                    },
-                releasePage = missingPage,
-                onToggle = onToggle,
-            )
+                targetState = label to missingPage,
+                contentKey = { (text, page) -> text == null && page == null },
+                transitionSpec = swapTransition(),
+                label = "release-notes-action",
+            ) { (text, page) -> NotesActionSlot(label = text, releasePage = page, onToggle = onToggle) }
         }
     }
 }
 
-private fun notesFor(
+internal fun notesFor(
     app: AppProfile,
     builds: List<ArtifactInfo>,
     build: ArtifactInfo,
 ): String? = build.releaseNotes ?: app.releaseNotes.takeIf { build == builds.first() }
 
-// the card's bottom-right action: the expand toggle, or a way to the notes on GitHub; nothing when neither applies
+// the card's bottom-right action: the expand toggle, or a way to the notes on GitHub. A small pill with even room
+// above and below it, so it neither crowds the last line nor leaves a tall empty strip
 @Composable
 private fun NotesActionSlot(
     label: String?,
@@ -180,12 +171,36 @@ private fun NotesActionSlot(
     onToggle: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    if (label == null && releasePage == null) return
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        if (label != null) {
-            TextButton(onClick = onToggle) { Text(label) }
-        } else if (releasePage != null) {
-            TextButton(onClick = { uriHandler.openUri(releasePage) }) { Text("See the release on GitHub") }
+    val text = label ?: releasePage?.let { "See the release on GitHub" }
+    if (text == null) {
+        Spacer(modifier = Modifier.height(CARD_PADDING))
+        return
+    }
+    // the pill keeps its size; without the 48dp reserved around it, the card gives that room to the notes
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(top = ACTION_GAP_ABOVE, bottom = ACTION_GAP_BELOW),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Surface(
+                onClick = { if (label != null) onToggle() else releasePage?.let(uriHandler::openUri) },
+                shape = ShapeCache.pill,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(text = text, style = MaterialTheme.typography.labelLarge)
+                    if (label != null) {
+                        val arrow =
+                            if (label == "Show less") Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown
+                        Icon(arrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -212,7 +227,7 @@ private fun rememberPreviewTruncated(
 
 // one build's version and date, then its notes
 @Composable
-private fun BuildNotes(
+internal fun BuildNotes(
     build: ArtifactInfo,
     notes: String?,
     collapsed: Boolean,
@@ -256,17 +271,18 @@ internal fun ArtifactInfo.releasePageUrl(): String? =
 
 // a few lines of the changes while collapsed, all of it once expanded
 @Composable
-private fun NotesBody(
+internal fun NotesBody(
     text: String,
     collapsed: Boolean,
     muted: Boolean = false,
 ) {
     // collapsed, the preview opens on the changes, past any intro
-    val shown = remember(text, collapsed) { if (collapsed) releaseNotesPreview(text).first else text }
+    val shown = remember(text, collapsed) { if (collapsed) releaseNotesPreview(text).first else unfoldedNotes(text) }
     Text(
         text = shown.formatMarkdownLite(),
         style = MaterialTheme.typography.bodyMedium,
         color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
         maxLines = if (collapsed) COLLAPSED_LINES else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
     )
 }

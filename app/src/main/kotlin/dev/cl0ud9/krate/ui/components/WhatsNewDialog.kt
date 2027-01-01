@@ -11,7 +11,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.platform.selfupdate.KrateRelease
-import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.voice.Moment
 import dev.cl0ud9.krate.voice.rememberKrateLine
 
@@ -38,7 +37,7 @@ fun WhatsNewDialog(
             )
         },
         footer = {
-            Button(onClick = onDismiss, shape = ShapeCache.rounded16) {
+            Button(onClick = onDismiss) {
                 Icon(
                     painterResource(R.drawable.ic_arrow_forward_rounded),
                     contentDescription = null,

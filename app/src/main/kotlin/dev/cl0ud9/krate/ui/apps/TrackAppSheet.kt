@@ -1,16 +1,17 @@
 package dev.cl0ud9.krate.ui.apps
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -22,7 +23,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -30,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,11 +40,16 @@ import dev.cl0ud9.krate.platform.appContainer
 import dev.cl0ud9.krate.ui.components.AppIconAvatar
 import dev.cl0ud9.krate.ui.components.KrateLinearProgress
 import dev.cl0ud9.krate.ui.components.KrateSheet
+import dev.cl0ud9.krate.ui.components.ModalBlockShape
+import dev.cl0ud9.krate.ui.components.ModalTitle
 import dev.cl0ud9.krate.ui.components.downloadFraction
 import dev.cl0ud9.krate.ui.components.fadeThrough
+import dev.cl0ud9.krate.ui.components.rememberFullSheetState
 import dev.cl0ud9.krate.ui.components.withTabularFigures
+import dev.cl0ud9.krate.ui.navigation.glassRim
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.ui.util.steadyHeight
+import dev.cl0ud9.krate.ui.util.tappableRow
 import dev.cl0ud9.krate.voice.KrateMemory
 import dev.cl0ud9.krate.voice.KrateVoice
 import dev.cl0ud9.krate.voice.Moment
@@ -57,12 +61,13 @@ private const val FINGERPRINT_SHOWN = 16
 private const val FINGERPRINT_GROUP = 4
 
 // adding an app to follow from GitHub, Codeberg or GitLab: paste its link, Krate looks at its releases, checks the app
-// file, and shows what it found before anything is saved
+// file, and shows what it found before anything is saved. Suggesting it for the Krate instead is one quieter tap away
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackAppSheet(
     onDismiss: () -> Unit,
     onOpenApp: (String) -> Unit,
+    onSuggestInstead: (String) -> Unit,
     initialLink: String = "",
 ) {
     val context = LocalContext.current
@@ -87,17 +92,22 @@ fun TrackAppSheet(
         onDismiss()
         onOpenApp(id)
     }
+    val sheetState = rememberFullSheetState()
+    val suggest = { scope.afterHiding(sheetState) { onSuggestInstead(link.text.toString()) } }
     KrateSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        sheetState = sheetState,
     ) {
         Column(
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+            // scrolls when there isn't room for all of it: sideways, big text, or a release with many files
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(text = "Track an app", style = MaterialTheme.typography.headlineSmall)
-            TrackSteps(flow = flow, link = link, open = open)
+            ModalTitle("Add an app")
+            TrackSteps(flow = flow, link = link, open = open, onSuggest = suggest)
         }
     }
 }
@@ -108,11 +118,12 @@ private fun EnterLink(
     link: TextFieldState,
     onLookUp: (String) -> Unit,
     onOpenApp: (String) -> Unit,
+    onSuggest: () -> Unit,
 ) {
     Text(
         text =
-            "Follow an app's releases on GitHub, Codeberg or GitLab. Krate checks it for updates like the apps in " +
-                "the Krate, and only installs builds signed by the same developer as the first one.",
+            "Paste its link from GitHub, Codeberg or GitLab. Krate checks its releases for updates like the apps " +
+                "in the Krate, and only installs builds signed by the same developer as the first one.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -146,8 +157,12 @@ private fun EnterLink(
         enabled = link.text.isNotBlank(),
         modifier = Modifier.fillMaxWidth(),
     ) { Text("Look it up") }
-    step.openAppId?.let { id ->
+    // one Krate already has is opened; anything else can be asked for, for everyone
+    val id = step.openAppId
+    if (id != null) {
         FilledTonalButton(onClick = { onOpenApp(id) }, modifier = Modifier.fillMaxWidth()) { Text("Open it") }
+    } else {
+        TextButton(onClick = onSuggest, modifier = Modifier.fillMaxWidth()) { Text("Suggest it for everyone") }
     }
 }
 
@@ -182,8 +197,7 @@ private fun ChooseFile(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.RadioButton) { onPick(asset) }
-                        .padding(vertical = 4.dp),
+                        .tappableRow { onPick(asset) },
             ) {
                 RadioButton(selected = asset == step.picked, onClick = { onPick(asset) })
                 Column(modifier = Modifier.weight(1f)) {
@@ -236,7 +250,11 @@ private fun ConfirmApp(
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
     )
-    Surface(shape = ShapeCache.rounded20, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(
+        modifier = Modifier.glassRim(ModalBlockShape),
+        shape = ModalBlockShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AppIconAvatar(app = preview, size = 52.dp)
@@ -301,6 +319,7 @@ private fun TrackSteps(
     flow: TrackAppFlow,
     link: TextFieldState,
     open: (String) -> Unit,
+    onSuggest: () -> Unit,
 ) {
     AnimatedContent(
         targetState = flow.step,
@@ -311,7 +330,7 @@ private fun TrackSteps(
     ) { shown ->
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (val step = shown) {
-                is TrackStep.Enter -> EnterLink(step, link, onLookUp = flow::lookUp, onOpenApp = open)
+                is TrackStep.Enter -> EnterLink(step, link, flow::lookUp, onOpenApp = open, onSuggest = onSuggest)
                 TrackStep.LookingUp -> Waiting(rememberKrateLine(Moment.TRACK_LOOKING))
                 is TrackStep.Choose ->
                     ChooseFile(

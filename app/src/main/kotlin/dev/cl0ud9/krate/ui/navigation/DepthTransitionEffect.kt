@@ -50,7 +50,7 @@ private val MIN_VISIBLE_RADIUS = 0.5.dp
 // the reveal is what makes the swipe-back gesture read as the front screen physically lifting away
 private val RECEDING_STATES = setOf(EnterExitState.PostExit, EnterExitState.PreEnter)
 
-private fun isMainRootRoute(route: String?): Boolean = KrateBottomNavDestinations.any { it.route == route }
+private fun isMainRootRoute(route: String?): Boolean = route == TABS_ROUTE
 
 // the piece of back-navigation polish a plain slide/fade transition doesn't have: a screen a detail
 // view is pushed over doesn't just recede offscreen, it visibly softens first - rounded corners, a

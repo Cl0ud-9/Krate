@@ -2,24 +2,18 @@ package dev.cl0ud9.krate.ui.updates
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.cl0ud9.krate.data.activity.DOWNLOAD_FAILURE_PREFIX
-import dev.cl0ud9.krate.data.activity.INSTALL_FAILURE_PREFIX
 import dev.cl0ud9.krate.data.auth.GitHubCredentialStore
-import dev.cl0ud9.krate.data.downloads.DownloadProgressNotifier
-import dev.cl0ud9.krate.domain.model.ActivityAction
-import dev.cl0ud9.krate.domain.model.ActivityEntry
 import dev.cl0ud9.krate.domain.model.AppProfile
-import dev.cl0ud9.krate.domain.model.latestArtifact
-import dev.cl0ud9.krate.domain.repository.ActivityLogRepository
 import dev.cl0ud9.krate.domain.repository.Baseline
 import dev.cl0ud9.krate.domain.repository.CatalogRepository
 import dev.cl0ud9.krate.domain.repository.KrateBaselineStore
-import dev.cl0ud9.krate.domain.updateall.UpdateAllEngine
-import dev.cl0ud9.krate.domain.updateall.UpdateAllOutcome
 import dev.cl0ud9.krate.domain.updateall.UpdateAllPlanner
-import dev.cl0ud9.krate.domain.updateall.UpdateAllProgress
 import dev.cl0ud9.krate.platform.packageinfo.InstalledPackageReader
+import dev.cl0ud9.krate.platform.work.QueueState
+import dev.cl0ud9.krate.platform.work.UpdateQueue
 import dev.cl0ud9.krate.platform.workers.pendingUpdates
+import dev.cl0ud9.krate.ui.components.PendingUpdate
+import dev.cl0ud9.krate.ui.components.pendingUpdateOf
 import dev.cl0ud9.krate.ui.util.withMinimumDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,7 +28,15 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
+
+// an app with an update waiting, and what its row says about it
+data class WaitingApp(
+    val app: AppProfile,
+    val update: PendingUpdate?,
+) {
+    // one Krate can put on over what's there, without erasing anything
+    val inPlace: Boolean get() = update?.block == null
+}
 
 sealed interface UpdatesUiState {
     data object Loading : UpdatesUiState
@@ -42,38 +44,18 @@ sealed interface UpdatesUiState {
     data object UpToDate : UpdatesUiState
 
     data class Content(
-        val apps: List<AppProfile>,
+        val apps: List<WaitingApp>,
     ) : UpdatesUiState
-}
-
-sealed interface UpdateAllUiState {
-    data object Idle : UpdateAllUiState
-
-    data class Running(
-        val currentApp: AppProfile,
-        val currentIndex: Int,
-        val total: Int,
-        val statusLabel: String,
-    ) : UpdateAllUiState
-
-    data class Done(
-        val outcomes: List<UpdateAllOutcome>,
-    ) : UpdateAllUiState
 }
 
 // apps whose installed version genuinely differs from the catalog's latest, section 13 + 42.19 of the spec.
 // installed state is device-local, so a resume-triggered refresh() re-checks it after an install/uninstall
-@Suppress("LongParameterList")
 class UpdatesViewModel(
     private val catalogRepository: CatalogRepository,
     private val installedPackageReader: InstalledPackageReader,
-    private val updateAllEngine: UpdateAllEngine,
-    private val activityLogRepository: ActivityLogRepository,
+    private val queue: UpdateQueue,
     private val githubCredentialStore: GitHubCredentialStore,
     private val krateBaselineStore: KrateBaselineStore,
-    private val downloadProgressNotifier: DownloadProgressNotifier,
-    // an install Play Protect stopped (true), or one that went through (false), by package
-    private val notePlayProtect: (packageName: String, stopped: Boolean) -> Unit = { _, _ -> },
 ) : ViewModel() {
     private val refreshTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -102,8 +84,8 @@ class UpdatesViewModel(
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UpdatesUiState.Loading)
 
-    private val mutableUpdateAllState = MutableStateFlow<UpdateAllUiState>(UpdateAllUiState.Idle)
-    val updateAllState: StateFlow<UpdateAllUiState> = mutableUpdateAllState.asStateFlow()
+    // the queue outlives this screen, so coming back finds it where it is
+    val updateAllState: StateFlow<QueueState> = queue.state
 
     fun refresh() {
         refreshTrigger.tryEmit(Unit)
@@ -122,85 +104,18 @@ class UpdatesViewModel(
         }
     }
 
-    // section 23 + 42.21 of the spec: dependency-ordered sequential deployment across every pending
-    // update, with a running result summary rather than an all-or-nothing batch
+    // section 23 + 42.21 of the spec: every pending update, dependencies first. Ones that would erase data are left
+    // for their own page, where that's said before anything happens
     fun startUpdateAll() {
         val pending = (uiState.value as? UpdatesUiState.Content)?.apps ?: return
-        if (mutableUpdateAllState.value is UpdateAllUiState.Running) return
-
-        val ordered = UpdateAllPlanner.order(pending, catalog.value)
-        downloadProgressNotifier.onUpdateAllStarted()
-        viewModelScope.launch {
-            try {
-                collectUpdateAll(ordered)
-            } finally {
-                downloadProgressNotifier.onUpdateAllFinished()
-            }
-            refresh()
-        }
+        queue.enqueue(UpdateAllPlanner.order(pending.filter { it.inPlace }.map { it.app }, catalog.value))
     }
 
-    private suspend fun collectUpdateAll(ordered: List<AppProfile>) {
-        updateAllEngine.run(ordered).collect { progress ->
-            mutableUpdateAllState.value =
-                when (progress) {
-                    is UpdateAllProgress.Step ->
-                        UpdateAllUiState.Running(
-                            currentApp = progress.currentApp,
-                            currentIndex = progress.currentIndex,
-                            total = progress.total,
-                            statusLabel = progress.statusLabel,
-                        )
+    fun update(app: AppProfile) = queue.enqueue(listOf(app))
 
-                    is UpdateAllProgress.Finished -> {
-                        recordActivity(progress.outcomes)
-                        UpdateAllUiState.Done(progress.outcomes)
-                    }
-                }
-        }
-    }
+    fun stopUpdates() = queue.stop()
 
-    // Update All only ever targets apps that already have a pending update (see toUiState below),
-    // so every successful outcome here is genuinely an UPDATED event, never a fresh install. Also
-    // records the version actually installed as this app's new Krate baseline - Update All always
-    // installs an app's latestArtifact, so that's what just became true on the device
-    private suspend fun recordActivity(outcomes: List<UpdateAllOutcome>) {
-        outcomes.filter { it.blockedByPlayProtect }.forEach { notePlayProtect(it.app.packageName, true) }
-        outcomes.filter { it.succeeded }.forEach { notePlayProtect(it.app.packageName, false) }
-        outcomes.filterNot { it.succeeded }.forEach { outcome ->
-            activityLogRepository.record(
-                ActivityEntry(
-                    id = UUID.randomUUID().toString(),
-                    appId = outcome.app.id,
-                    appName = outcome.app.displayName,
-                    action = ActivityAction.FAILED,
-                    timestampMillis = System.currentTimeMillis(),
-                    detail = "${failurePrefix(outcome)} ${outcome.reason}",
-                    packageName = outcome.app.packageName,
-                ),
-            )
-        }
-        outcomes.filter { it.succeeded }.forEach { outcome ->
-            activityLogRepository.clearFailures(outcome.app.id)
-            activityLogRepository.record(
-                ActivityEntry(
-                    id = UUID.randomUUID().toString(),
-                    appId = outcome.app.id,
-                    appName = outcome.app.displayName,
-                    action = ActivityAction.UPDATED,
-                    timestampMillis = System.currentTimeMillis(),
-                    packageName = outcome.app.packageName,
-                ),
-            )
-            outcome.app.latestArtifact?.let { artifact ->
-                krateBaselineStore.recordInstall(outcome.app.packageName, artifact)
-            }
-        }
-    }
-
-    fun dismissUpdateAllResult() {
-        mutableUpdateAllState.value = UpdateAllUiState.Idle
-    }
+    fun dismissUpdateAllResult() = queue.dismissResult()
 
     private fun toUiState(
         apps: List<AppProfile>,
@@ -208,14 +123,15 @@ class UpdatesViewModel(
     ): UpdatesUiState {
         val hasToken = githubCredentialStore.getToken() != null
         val pending = pendingUpdates(apps, installedPackageReader, hasToken, baselines)
-        return if (pending.isEmpty()) UpdatesUiState.UpToDate else UpdatesUiState.Content(pending)
+        if (pending.isEmpty()) return UpdatesUiState.UpToDate
+        val waiting =
+            pending.map { app ->
+                WaitingApp(app, pendingUpdateOf(app, installedPackageReader.installedVersion(app.packageName)))
+            }
+        return UpdatesUiState.Content(waiting)
     }
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5000L
     }
 }
-
-// which step failed, so a later success at that step can clear it from Recent activity
-private fun failurePrefix(outcome: UpdateAllOutcome): String =
-    if (outcome.failedDownloading) DOWNLOAD_FAILURE_PREFIX else INSTALL_FAILURE_PREFIX

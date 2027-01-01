@@ -17,9 +17,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.domain.model.AppGuide
 import dev.cl0ud9.krate.domain.model.AppProfile
-import dev.cl0ud9.krate.platform.backup.AppBackups
 import dev.cl0ud9.krate.ui.components.ActionSheet
-import dev.cl0ud9.krate.ui.theme.ShapeCache
+import dev.cl0ud9.krate.ui.components.ModalBlockShape
+import dev.cl0ud9.krate.ui.navigation.glassRim
 
 // the settings worth knowing about, where they are, and a way into the app to change them
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,7 +64,11 @@ internal fun KeepSettingsSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         guide.autoBackup?.let { spec -> AutoBackupPanel(app = app, spec = spec) }
-        Surface(shape = ShapeCache.rounded16, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(
+            modifier = Modifier.glassRim(ModalBlockShape),
+            shape = ModalBlockShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -107,7 +111,7 @@ internal fun keepSubtitle(
     app: AppProfile,
     guide: AppGuide,
 ): String {
-    val saved = AppBackups.read(LocalContext.current, app.packageName)
+    val saved = rememberSavedBackup(app.packageName).backup
     return when {
         saved != null -> "Backed up ${relativeTime(saved.savedAtMillis)}"
         guide.autoBackup != null -> "Krate can back them up for you"

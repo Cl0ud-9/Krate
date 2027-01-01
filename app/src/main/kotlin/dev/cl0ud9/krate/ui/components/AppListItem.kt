@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -64,25 +62,27 @@ fun AppListItem(
     app: AppProfile,
     installed: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     // where this list sits, so the app's icon can fly from it into the app's page
     place: String? = null,
+    // its waiting update, when the list offers to act on it
+    row: RowUpdate? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val open = {
+        if (place != null) SharedIconOrigin.tapped(app.id, place)
+        onClick()
+    }
 
     Card(
         modifier =
-            modifier
+            Modifier
                 .fillMaxWidth()
                 .pressScale(interactionSource)
                 .clip(ShapeCache.rounded20)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
-                    onClick = {
-                        if (place != null) SharedIconOrigin.tapped(app.id, place)
-                        onClick()
-                    },
+                    onClick = open,
                 ).glassRim(ShapeCache.rounded20),
         shape = ShapeCache.rounded20,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -97,13 +97,9 @@ fun AppListItem(
                 modifier = if (place != null) Modifier.sharedAppIcon(app.id, place) else Modifier,
             )
 
-            AppRowText(app = app, installed = installed, modifier = Modifier.weight(1f))
+            AppRowText(app = app, installed = installed, row = row, modifier = Modifier.weight(1f))
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            RowEnd(app = app, row = row, onReview = open)
         }
     }
 }
@@ -113,6 +109,7 @@ fun AppListItem(
 private fun AppRowText(
     app: AppProfile,
     installed: Boolean,
+    row: RowUpdate?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -122,7 +119,7 @@ private fun AppRowText(
         val progress = workProgress(work)
         RowStatusLine(
             line = workLine(work),
-            idle = app.latestVersionName?.let { "Latest $it" } ?: "Not available yet",
+            idle = idleLine(app.latestVersionName, row, work),
             waiting = progress != null && progress < 0f,
         )
         RowBar(fill = progress?.takeIf { it >= 0f })
@@ -173,7 +170,7 @@ private fun RowBadges(
 @Composable
 private fun RowStatusLine(
     line: String?,
-    idle: String,
+    idle: IdleLine,
     waiting: Boolean,
 ) {
     val style = MaterialTheme.typography.bodySmall.withTabularFigures()
@@ -198,16 +195,15 @@ private fun RowStatusLine(
             transitionSpec = fadeThrough(),
             label = "row-status",
         ) { shown ->
+            val colors = MaterialTheme.colorScheme
             Text(
-                text = shown ?: idle,
+                text = shown ?: idle.text,
                 style = style,
                 color =
-                    if (shown !=
-                        null
-                    ) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                    when {
+                        shown != null || idle.tone == LineTone.UPDATE -> colors.primary
+                        idle.tone == LineTone.PROBLEM -> colors.error
+                        else -> colors.onSurfaceVariant
                     },
             )
         }
@@ -247,10 +243,12 @@ private fun InstalledBadge() {
 }
 
 @Composable
-private fun rememberAppWork(appId: String): AppWorkState {
+internal fun rememberAppWork(appId: String): AppWorkState {
     val context = LocalContext.current
-    val flow = remember(appId) { context.appContainer().appWork.state(appId) }
-    val state by flow.collectAsStateWithLifecycle(initialValue = AppWorkState())
+    val work = context.appContainer().appWork
+    val flow = remember(appId) { work.state(appId) }
+    // starts from what's under way right now, so a row coming back mid-download doesn't show idle for a frame
+    val state by flow.collectAsStateWithLifecycle(initialValue = work.current(appId))
     return state
 }
 

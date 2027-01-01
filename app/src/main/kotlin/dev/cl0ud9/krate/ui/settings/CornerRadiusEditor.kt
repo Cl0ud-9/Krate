@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -214,6 +215,10 @@ private fun RadiusControls(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val range = MIN_NAV_BAR_CORNER_RADIUS.toFloat()..MAX_NAV_BAR_CORNER_RADIUS.toFloat()
+    val slider = remember { SliderState(value = radius.toFloat(), trackRange = range) }
+    // the saved radius leads: a reset or a drag both show through it
+    slider.value = radius.toFloat()
     Surface(
         modifier =
             modifier
@@ -237,14 +242,13 @@ private fun RadiusControls(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Slider(
-                    value = radius.toFloat(),
+                    state = slider,
                     onValueChange = { value ->
                         val stepped = value.toInt()
                         if (stepped != radius) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onChange(stepped)
                     },
                     onValueChangeFinished = onChangeFinished,
-                    valueRange = MIN_NAV_BAR_CORNER_RADIUS.toFloat()..MAX_NAV_BAR_CORNER_RADIUS.toFloat(),
                     modifier = Modifier.weight(1f),
                 )
                 AnimatedContent(

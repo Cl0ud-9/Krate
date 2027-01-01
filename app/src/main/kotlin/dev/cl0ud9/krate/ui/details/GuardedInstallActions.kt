@@ -3,7 +3,7 @@ package dev.cl0ud9.krate.ui.details
 import android.content.Context
 import android.content.Intent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -101,7 +101,7 @@ private fun BackupFirstDialog(
         header =
             KrateDialogHeader(
                 tag = "Before it goes ahead",
-                icon = rememberVectorPainter(Icons.Filled.SettingsBackupRestore),
+                icon = rememberVectorPainter(Icons.Rounded.SettingsBackupRestore),
                 title = "Back up first?",
                 body = body,
             ),
@@ -141,7 +141,7 @@ private fun AutoBackupFirstDialog(
         header =
             KrateDialogHeader(
                 tag = "Before it goes ahead",
-                icon = rememberVectorPainter(Icons.Filled.SettingsBackupRestore),
+                icon = rememberVectorPainter(Icons.Rounded.SettingsBackupRestore),
                 title = if (failed != null) "The backup didn't finish" else "Back up first?",
                 body =
                     when {

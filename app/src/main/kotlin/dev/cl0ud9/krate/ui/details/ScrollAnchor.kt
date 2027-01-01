@@ -26,7 +26,7 @@ internal class ScrollAnchor(
     // handed to the scroll. Handing it over has to wait for the scroll to have room for it at the page's end
     private var shift = 0
 
-    // content below the section getting shorter (another version's release notes) would pull the page down at its
+    // content below the section getting shorter would pull the page down at its
     // end, so the page keeps the room it had and gives it back only as the user scrolls away from it
     private var floor = 0
     private var lastHeight = 0
@@ -35,6 +35,13 @@ internal class ScrollAnchor(
     fun hold() {
         holdUntil = SystemClock.uptimeMillis() + HOLD_MS
         floor = maxOf(floor, lastHeight)
+    }
+
+    // call when a section resizes by its own doing: it moves the page itself, so the hold must not too, and no room
+    // is kept for what it gives up
+    fun release() {
+        holdUntil = 0L
+        floor = 0
     }
 
     private fun held(): Boolean = !scrollState.isScrollInProgress && SystemClock.uptimeMillis() <= holdUntil

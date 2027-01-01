@@ -241,8 +241,8 @@ private fun whyByHand(
             AutoUpdateLine(
                 info,
                 "Paused for this version",
-                "You're on ${state.installedVersionName}, which didn't come from Krate, so Krate won't replace it. " +
-                    "New versions still appear in Updates.",
+                "The version on this phone didn't come from Krate, so Krate won't replace it. New versions still " +
+                    "appear in Updates.",
             )
         !krateOwns && ownership.otherStore != null ->
             AutoUpdateLine(
@@ -292,20 +292,20 @@ private fun pendingLine(
         pending == null ->
             AutoUpdateLine(
                 R.drawable.ic_check_circle_rounded,
-                "On",
+                "Nothing waiting",
                 "New versions install ${choice.delay.whenText()}, while you're not using $name.",
             )
         // the person's own skip comes first; it's their word on this version
         choice.skippedBuild == pending.buildKey ->
-            AutoUpdateLine(info, "Skipping ${pending.versionName}", "Newer versions will still install by themselves.")
+            AutoUpdateLine(info, "Skipping this version", "Newer versions will still install by themselves.")
         dueAt != null && dueAt > System.currentTimeMillis() ->
             AutoUpdateLine(
                 clock,
-                "${pending.versionName} is queued",
+                "Queued",
                 "It installs after ${formatWhen(dueAt)}, at a moment when you're not using $name. Android picks the " +
                     "exact time to save battery.",
             )
-        else -> AutoUpdateLine(clock, "${pending.versionName} installs soon", "As soon as you're not using $name.")
+        else -> AutoUpdateLine(clock, "Installs soon", "As soon as you're not using $name.")
     }
 }
 

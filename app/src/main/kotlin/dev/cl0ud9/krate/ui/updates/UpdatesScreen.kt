@@ -19,7 +19,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,9 +29,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cl0ud9.krate.R
-import dev.cl0ud9.krate.platform.selfupdate.notePlayProtect
+import dev.cl0ud9.krate.domain.model.AppProfile
+import dev.cl0ud9.krate.platform.work.QueueState
 import dev.cl0ud9.krate.platform.workers.UpdateNoticeClearing
-import dev.cl0ud9.krate.platform.workers.UpdateNotifier
 import dev.cl0ud9.krate.platform.workers.noteUpdatesSeen
 import dev.cl0ud9.krate.ui.components.AppListItem
 import dev.cl0ud9.krate.ui.components.EmptyState
@@ -39,6 +41,8 @@ import dev.cl0ud9.krate.ui.components.LocalNavBarClearance
 import dev.cl0ud9.krate.ui.components.PatientLoadingIndicator
 import dev.cl0ud9.krate.ui.components.RefreshFailureSnackbar
 import dev.cl0ud9.krate.ui.components.rememberRefreshMessageGlass
+import dev.cl0ud9.krate.ui.components.rowUpdateFor
+import dev.cl0ud9.krate.ui.navigation.LocalTabInFront
 import dev.cl0ud9.krate.ui.navigation.glassSource
 import dev.cl0ud9.krate.ui.util.ClearNoticesOnResume
 import dev.cl0ud9.krate.ui.util.RefreshOnResume
@@ -52,21 +56,16 @@ import dev.cl0ud9.krate.voice.rememberCaughtUpLine
 
 // the tab's one ViewModel, shared by its header and its content
 @Composable
-fun rememberUpdatesViewModel(): UpdatesViewModel {
-    val context = LocalContext.current.applicationContext
-    return krateViewModel { container ->
+fun rememberUpdatesViewModel(): UpdatesViewModel =
+    krateViewModel { container ->
         UpdatesViewModel(
             container.catalogRepository,
             container.installedPackageReader,
-            container.updateAllEngine,
-            container.activityLogRepository,
+            container.updateQueue,
             container.githubCredentialStore,
             container.krateBaselineStore,
-            container.downloadProgressNotifier,
-            notePlayProtect = { packageName, stopped -> notePlayProtect(context, packageName, stopped) },
         )
     }
-}
 
 // the header line under "Updates"; blank while loading so the header keeps its height
 @Composable
@@ -103,14 +102,11 @@ fun UpdatesScreen(onAppClick: (String) -> Unit) {
     // feedback already visible on screen (see UpdateNotifier.notifyUpdateAllResult)
     val context = LocalContext.current
     // what's listed here has been seen, so the background check doesn't announce it again after they leave
-    val listed = (uiState as? UpdatesUiState.Content)?.apps
-    LaunchedEffect(listed) { listed?.let { noteUpdatesSeen(context, it) } }
-    LaunchedEffect(updateAllState) {
-        val finished = updateAllState as? UpdateAllUiState.Done ?: return@LaunchedEffect
-        val succeeded = finished.outcomes.count { it.succeeded }
-        val failed = finished.outcomes.size - succeeded
-        UpdateNotifier.notifyUpdateAllResult(context, succeeded, failed)
-    }
+    val waiting = (uiState as? UpdatesUiState.Content)?.apps
+    val listed = remember(waiting) { waiting?.map { it.app } }
+    // only while it's in front: the page is loaded behind the other tabs too
+    val front = LocalTabInFront.current
+    LaunchedEffect(listed, front) { if (front) listed?.let { noteUpdatesSeen(context, it) } }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // pending updates are the most time-sensitive data in the app - a stale manifest here
@@ -123,8 +119,10 @@ fun UpdatesScreen(onAppClick: (String) -> Unit) {
             onRefresh = viewModel::refreshFromNetwork,
             modifier = Modifier.fillMaxSize().glassSource(pageGlass, MaterialTheme.colorScheme.background),
         ) {
+            // the last row leaving must not take the Update all result with it, so the list stays until it's dismissed
+            val summaryLeft = uiState is UpdatesUiState.UpToDate && updateAllState !is QueueState.Idle
             UpdatesContent(
-                uiState = uiState,
+                uiState = if (summaryLeft) UpdatesUiState.Content(emptyList()) else uiState,
                 updateAllState = updateAllState,
                 viewModel = viewModel,
                 onAppClick = onAppClick,
@@ -152,7 +150,7 @@ fun UpdatesScreen(onAppClick: (String) -> Unit) {
 @Composable
 private fun UpdatesContent(
     uiState: UpdatesUiState,
-    updateAllState: UpdateAllUiState,
+    updateAllState: QueueState,
     viewModel: UpdatesViewModel,
     onAppClick: (String) -> Unit,
 ) {
@@ -187,6 +185,10 @@ private fun UpdatesContent(
 
             is UpdatesUiState.Content -> {
                 val listShownAt = rememberListShownAt()
+                // Dismiss on an emptied list fades the whole list out: its card keeps showing the result meanwhile,
+                // rather than turning into an Update button with nothing to update
+                var lastResult by remember { mutableStateOf(updateAllState) }
+                if (updateAllState !is QueueState.Idle) lastResult = updateAllState
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp).plusBottom(LocalNavBarClearance.current),
@@ -194,27 +196,52 @@ private fun UpdatesContent(
                 ) {
                     item(key = "update-all") {
                         UpdateAllBar(
-                            state = updateAllState,
-                            pendingCount = state.apps.size,
-                            onStart = rememberDebouncedOnClick(onClick = viewModel::startUpdateAll),
-                            onDismissResult = viewModel::dismissUpdateAllResult,
+                            state = if (state.apps.isEmpty()) lastResult else updateAllState,
+                            counts = UpdateCounts(state.apps.count { it.inPlace }, state.apps.count { !it.inPlace }),
+                            actions =
+                                UpdateAllActions(
+                                    onStart = rememberDebouncedOnClick(onClick = viewModel::startUpdateAll),
+                                    onStop = viewModel::stopUpdates,
+                                    onDismissResult = viewModel::dismissUpdateAllResult,
+                                ),
                         )
                     }
 
-                    itemsIndexed(state.apps, key = { _, app -> app.id }) { index, app ->
+                    itemsIndexed(state.apps, key = { _, waiting -> waiting.app.id }) { index, waitingApp ->
                         StaggeredAppear(index = index, listShownAt = listShownAt, modifier = Modifier.animateItem()) {
-                            AppListItem(
-                                app = app,
-                                installed = true,
-                                onClick = rememberDebouncedOnClick(onClick = { onAppClick(app.id) }),
-                                place = "updates",
-                            )
+                            WaitingRow(waitingApp, updateAllState, viewModel::update, onAppClick)
                         }
                     }
                 }
             }
         }
     }
+}
+
+// a row with its update on it: one tap updates it here, unless its page has something to say first
+@Composable
+private fun WaitingRow(
+    waiting: WaitingApp,
+    queue: QueueState,
+    onUpdate: (AppProfile) -> Unit,
+    onAppClick: (String) -> Unit,
+) {
+    val app = waiting.app
+    val open = rememberDebouncedOnClick(onClick = { onAppClick(app.id) })
+    AppListItem(
+        app = app,
+        installed = true,
+        onClick = open,
+        place = "updates",
+        row =
+            rowUpdateFor(
+                update = waiting.update,
+                packageName = app.packageName,
+                queued = queue is QueueState.Running && app.id in queue.waiting,
+                onUpdate = { onUpdate(app) },
+                onOpenPage = open,
+            ),
+    )
 }
 
 private const val CONTENT_FADE_MS = 220

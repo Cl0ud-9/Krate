@@ -59,10 +59,7 @@ def _resolve_token(explicit_token):
 
 def gh_get(path, token=None):
     headers = {"Accept": "application/vnd.github+json"}
-    resolved = _resolve_token(token)
-    if resolved:
-        headers["Authorization"] = f"Bearer {resolved}"
-    req = urllib.request.Request(GITHUB_API + path, headers=headers)
+    req = _request(GITHUB_API + path, headers, _resolve_token(token))
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.load(resp)
 
@@ -79,24 +76,31 @@ def pick_asset(release, pattern):
     return None
 
 
-def _asset_request_headers(authenticated, token=None):
-    headers = {"Accept": "application/octet-stream"}
+def _request(url, headers, token):
+    """The token is sent to this address only: urllib would otherwise pass it on to wherever a download redirects."""
+    req = urllib.request.Request(url, headers=headers)
+    if token:
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
+    return req
+
+
+def _asset_request(url, authenticated, token=None):
+    resolved = None
     if authenticated:
         resolved = _resolve_token(token)
         if not resolved:
             raise RuntimeError("no token available to download a private release asset")
-        headers["Authorization"] = f"Bearer {resolved}"
-    return headers
+    return _request(url, {"Accept": "application/octet-stream"}, resolved)
 
 
 def download(url, dest, authenticated=False, token=None):
-    req = urllib.request.Request(url, headers=_asset_request_headers(authenticated, token))
+    req = _asset_request(url, authenticated, token)
     with urllib.request.urlopen(req, timeout=300) as resp, open(dest, "wb") as out:
         shutil.copyfileobj(resp, out)
 
 
 def download_json(url, authenticated=False, token=None):
-    req = urllib.request.Request(url, headers=_asset_request_headers(authenticated, token))
+    req = _asset_request(url, authenticated, token)
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.load(resp)
 

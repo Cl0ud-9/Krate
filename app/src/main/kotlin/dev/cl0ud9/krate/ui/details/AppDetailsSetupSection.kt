@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -152,7 +152,7 @@ private fun SetupHeader(rows: List<StepRow>) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionHeader(
             title = "Set it up",
-            icon = rememberVectorPainter(Icons.Filled.Tune),
+            icon = rememberVectorPainter(Icons.Rounded.Tune),
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.weight(1f),

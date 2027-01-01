@@ -1,7 +1,6 @@
 package dev.cl0ud9.krate.ui.apps
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,56 +10,42 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.cl0ud9.krate.R
-import dev.cl0ud9.krate.ui.components.KrateSheet
+import dev.cl0ud9.krate.ui.navigation.LocalTabInFront
 import dev.cl0ud9.krate.ui.navigation.glassRim
 import dev.cl0ud9.krate.ui.navigation.pressable
 import dev.cl0ud9.krate.ui.theme.ShapeCache
 import dev.cl0ud9.krate.voice.KrateMemory
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 // as tall as the round header buttons beside it
 private val AddButtonHeight = 40.dp
 
-// where adding an app has got to: choosing how, suggesting it, or tracking it (with the link so far)
-private sealed interface AddStep {
-    data object Choose : AddStep
-
-    data object Suggest : AddStep
-
-    data class Track(
-        val link: String,
-    ) : AddStep
-}
-
 private const val ICON_ONLY_FONT_SCALE = 1.6f
 
-// the Apps tab's "+": the two ways to get an app that isn't here, one tap from anywhere on the tab
+// the Apps tab's "+": the way to get an app that isn't here, one tap from anywhere on the tab
 @Composable
 fun AddAppAction(onOpenApp: (String) -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -91,121 +76,63 @@ fun AddAppAction(onOpenApp: (String) -> Unit) {
             Text("Add app", style = MaterialTheme.typography.labelLarge)
         }
     }
-    if (adding) AddAppFlow(onOpenApp = onOpenApp, onDone = { adding = false })
+    // the tab stays loaded when another comes in front, so its sheet steps aside with it
+    if (adding && LocalTabInFront.current) AddAppFlow(onOpenApp = onOpenApp, onDone = { adding = false })
 }
 
-// choose, then the chosen sheet; each one closes before the next opens
+// adding an app: paste its link to follow it yourself, or, from there, suggest it for everyone. A link shared to Krate
+// starts on the suggestion instead, filled in
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddAppFlow(
     onOpenApp: (String) -> Unit,
     onDone: () -> Unit,
+    shared: SharedSuggestion? = null,
 ) {
-    var step by rememberSaveable(stateSaver = AddStepSaver) { mutableStateOf<AddStep>(AddStep.Choose) }
-    when (val current = step) {
-        AddStep.Choose -> AddAppChooser(onDismiss = onDone, onPick = { step = it })
-        AddStep.Suggest -> SuggestAppSheet(onDismiss = onDone, onTrackInstead = { link -> step = AddStep.Track(link) })
-        is AddStep.Track -> TrackAppSheet(onDismiss = onDone, onOpenApp = onOpenApp, initialLink = current.link)
+    var suggesting by rememberSaveable { mutableStateOf(shared != null) }
+    // what has been filled in so far, carried from one sheet to the other
+    var draft by rememberSaveable(stateSaver = SharedSuggestionSaver) { mutableStateOf(shared) }
+    if (suggesting) {
+        SuggestAppSheet(
+            onDismiss = onDone,
+            initial = draft,
+            onTrackInstead = {
+                draft = it
+                suggesting = false
+            },
+        )
+    } else {
+        TrackAppSheet(
+            onDismiss = onDone,
+            onOpenApp = onOpenApp,
+            initialLink = draft?.link.orEmpty(),
+            onSuggestInstead = { link ->
+                draft = (draft ?: SharedSuggestion("", "")).relinked(link)
+                suggesting = true
+            },
+        )
     }
 }
 
-private val AddStepSaver =
-    androidx.compose.runtime.saveable.Saver<AddStep, String>(
-        save = { step ->
-            when (step) {
-                AddStep.Choose -> "choose"
-                AddStep.Suggest -> "suggest"
-                is AddStep.Track -> "track:${step.link}"
-            }
-        },
+// one sheet slides away before the other rises, rather than being swapped out from under the finger; a drag that
+// catches it on the way down calls the change off
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun CoroutineScope.afterHiding(
+    sheetState: SheetState,
+    then: () -> Unit,
+) {
+    launch { sheetState.hide() }.invokeOnCompletion { cause -> if (cause == null) then() }
+}
+
+// keeps a suggestion through a rotation; an empty list stands for none
+internal val SharedSuggestionSaver =
+    listSaver<SharedSuggestion?, String>(
+        save = { it?.run { listOf(name, link, why, githubRepo.orEmpty()) }.orEmpty() },
         restore = { saved ->
-            when {
-                saved == "suggest" -> AddStep.Suggest
-                saved.startsWith("track:") -> AddStep.Track(saved.removePrefix("track:"))
-                else -> AddStep.Choose
-            }
+            val (name, link, why) = saved
+            SharedSuggestion(name, link, why, githubRepo = saved.last().ifEmpty { null })
         },
     )
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddAppChooser(
-    onDismiss: () -> Unit,
-    onPick: (AddStep) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    // the sheet slides away first, so the next one rises on its own rather than over it
-    val pick = { next: AddStep -> scope.launch { sheetState.hide() }.invokeOnCompletion { onPick(next) } }
-    KrateSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(text = "Add an app", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                text = "Missing something? There are two ways to get it.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AddOption(
-                icon = painterResource(R.drawable.ic_campaign_rounded),
-                tint = MaterialTheme.colorScheme.tertiaryContainer,
-                onTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                title = "Suggest it for the Krate",
-                body = "Ask for it to join, checked and kept up to date for everyone.",
-                onClick = { pick(AddStep.Suggest) },
-            )
-            AddOption(
-                icon = painterResource(R.drawable.ic_github),
-                tint = MaterialTheme.colorScheme.secondaryContainer,
-                onTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                title = "Track it yourself",
-                body = "Follow its releases straight from GitHub, Codeberg or GitLab.",
-                onClick = { pick(AddStep.Track("")) },
-            )
-        }
-    }
-}
-
-// one way in: an icon, what it does in a few words, and the whole row to tap
-@Suppress("LongParameterList")
-@Composable
-private fun AddOption(
-    icon: Painter,
-    tint: Color,
-    onTint: Color,
-    title: String,
-    body: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().glassRim(ShapeCache.rounded20).pressable(ShapeCache.rounded20, onClick),
-        shape = ShapeCache.rounded20,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(shape = ShapeCache.rounded16, color = tint) {
-                Icon(icon, contentDescription = null, tint = onTint, modifier = Modifier.padding(12.dp).size(24.dp))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
 
 // a one-line nudge at the top of the list until the "+" has been found, or the nudge put away
 @Composable
@@ -227,13 +154,13 @@ internal fun AddAppHint(
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(
-                text = "Missing an app? Suggest it, or track it yourself.",
+                text = "Missing an app? Add it with a link.",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onDismiss) {
-                Icon(Icons.Filled.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
             }
         }
     }

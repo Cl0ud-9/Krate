@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -31,7 +32,9 @@ fun FoldAway(
     animateIn: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    Box(modifier = modifier.animateContentSize(tween(FOLD_MS))) {
+    // always the full width, so only the height ever animates: left to the content, an empty one is zero wide and a
+    // card arriving in it grows out of the top left corner
+    Box(modifier = modifier.fillMaxWidth().animateContentSize(tween(FOLD_MS))) {
         AnimatedVisibility(
             visible = visible,
             enter = if (animateIn) fadeIn(tween(FADE_IN_MS)) else EnterTransition.None,

@@ -25,6 +25,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -42,7 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
@@ -74,6 +78,7 @@ private const val EXPANDED_TITLE_SCALE = 1.15f
 private const val COLLAPSED_TITLE_SCALE = 0.9f
 private val ExpandedTitleStartPadding = 20.dp
 private val CollapsedTitleStartPadding = 64.dp
+private val TitleEndPadding = 24.dp
 
 // the title sits in a fixed-height box, vertically centered on a Y position that's lerped between
 // two exact targets rather than a generic top/bottom alignment bias - expanded, that position sits
@@ -94,9 +99,6 @@ class CollapsingHeaderState internal constructor(
     internal val maxHeightPx: Float,
     private val density: Density,
 ) {
-    val headerHeight: Dp
-        get() = with(density) { heightPx.value.toDp() }
-
     // the header fully open: what a page pads its top by, the page itself moving up as the header shrinks
     val expandedHeight: Dp
         get() = with(density) { maxHeightPx.toDp() }
@@ -191,33 +193,28 @@ fun CollapsingDetailHeader(
     // one button at the top right, level with Back, for what the page offers (Share on an app's page)
     action: (@Composable BoxScope.() -> Unit)? = null,
 ) {
-    val fraction = state.collapseFraction
-    val solidAlpha = (fraction * 2f).coerceIn(0f, 1f)
-    val titleScale = lerp(EXPANDED_TITLE_SCALE, COLLAPSED_TITLE_SCALE, fraction)
-    val titleStartPadding =
-        ExpandedTitleStartPadding + (CollapsedTitleStartPadding - ExpandedTitleStartPadding) * fraction
-    val titleCenterY =
-        ExpandedTitleCenterY + (CollapsedTitleCenterY - ExpandedTitleCenterY) * fraction
+    // how far it has collapsed changes on every frame of a scroll, so it's only ever read while measuring and
+    // drawing: the header moves without being composed again
+    val solidAlpha = { (state.collapseFraction * 2f).coerceIn(0f, 1f) }
+    val solidShowing by remember(state) { derivedStateOf { state.collapseFraction > 0f } }
 
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(state.headerHeight)
-                .zIndex(1f)
+                .layout { measurable, constraints ->
+                    val height = state.currentPx.roundToInt()
+                    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                    layout(placeable.width, height) { placeable.place(0, 0) }
+                }.zIndex(1f)
                 // the header owns its own area: a tap on it never reaches the page scrolled underneath
                 .pointerInput(Unit) {},
     ) {
         // nothing behind the title while open; collapsing fades in the bar, solid or glass. Glass is always there,
         // frosting only the page's own background until content slides under it, so it never pops in
-        if (solidAlpha > 0f || glass != null) HeaderSurface(glass = glass, alpha = solidAlpha)
+        if (glass != null || solidShowing) HeaderSurface(glass = glass, alpha = solidAlpha)
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding().windowInsetsPadding(SideInsets)) {
-            HeaderTitle(
-                title = title,
-                scale = titleScale,
-                startPadding = titleStartPadding,
-                centerY = titleCenterY,
-            )
+            HeaderTitle(title = title, fraction = { state.collapseFraction })
             HeaderIconButton(
                 onClick = onBack,
                 modifier =
@@ -241,7 +238,7 @@ fun CollapsingDetailHeader(
 @Composable
 private fun BoxScope.HeaderSurface(
     glass: LayerBackdrop?,
-    alpha: Float,
+    alpha: () -> Float,
 ) {
     val color = MaterialTheme.colorScheme.surfaceContainerHigh
     Box(
@@ -250,7 +247,7 @@ private fun BoxScope.HeaderSurface(
                 .matchParentSize()
                 .then(
                     if (glass == null) {
-                        Modifier.graphicsLayer { this.alpha = alpha }.background(color)
+                        Modifier.graphicsLayer { this.alpha = alpha() }.background(color)
                     } else {
                         // drawn wider and taller than the header so the glass's bent sides fall off screen: only the
                         // bottom edge, where content slides under, bends light like the navigation bar does
@@ -260,7 +257,7 @@ private fun BoxScope.HeaderSurface(
                                 glass,
                                 BleedShape,
                                 GlassEdge.ALL,
-                                strength = { alpha },
+                                strength = alpha,
                                 header = true,
                                 look = GlassLook.Floating,
                             )
@@ -298,18 +295,19 @@ private fun Modifier.bleed(amount: Dp): Modifier =
 @Composable
 private fun BoxScope.HeaderTitle(
     title: String,
-    scale: Float,
-    startPadding: Dp,
-    centerY: Dp,
+    fraction: () -> Float,
 ) {
+    val scale = { lerp(EXPANDED_TITLE_SCALE, COLLAPSED_TITLE_SCALE, fraction()) }
     Box(
         modifier =
             Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .height(TitleContainerHeight)
-                .offset(y = centerY - TitleContainerHeight / 2)
-                .padding(start = startPadding, end = 24.dp),
+                .offset {
+                    val centerY = lerp(ExpandedTitleCenterY, CollapsedTitleCenterY, fraction())
+                    IntOffset(0, (centerY - TitleContainerHeight / 2).roundToPx())
+                },
         contentAlignment = Alignment.CenterStart,
     ) {
         // a long title at a big text size shrinks to fit its line rather than being cut off
@@ -326,11 +324,20 @@ private fun BoxScope.HeaderTitle(
             // the title is drawn larger than it's laid out while the header is open, so it's fitted to the line's
             // width divided by that, and the enlarged title ends at the edge instead of past it
             modifier =
-                Modifier.fillMaxWidth(1f / maxOf(scale, 1f)).graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TitleTransformOrigin
-                },
+                Modifier
+                    .layout { measurable, constraints ->
+                        val start =
+                            lerp(ExpandedTitleStartPadding, CollapsedTitleStartPadding, fraction()).roundToPx()
+                        val line = (constraints.maxWidth - start - TitleEndPadding.roundToPx()).coerceAtLeast(0)
+                        val width = (line / maxOf(scale(), 1f)).roundToInt()
+                        val placeable =
+                            measurable.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = 0))
+                        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(start, 0) }
+                    }.graphicsLayer {
+                        scaleX = scale()
+                        scaleY = scale()
+                        transformOrigin = TitleTransformOrigin
+                    },
         )
     }
 }

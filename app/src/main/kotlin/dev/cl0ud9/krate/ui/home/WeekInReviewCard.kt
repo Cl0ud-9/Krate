@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.ui.components.FoldAway
@@ -40,17 +39,13 @@ import java.time.ZonedDateTime
 // a look back at last week, from the first open of a new week until it's put away; only with playful messages on,
 // and only when last week had something in it
 @Composable
-internal fun WeekInReviewCard(
-    modifier: Modifier = Modifier,
-    gap: Dp = 0.dp,
-) {
+internal fun WeekInReviewCard(modifier: Modifier = Modifier) {
     val now = remember { ZonedDateTime.now() }
     val text = remember { weekInReviewText(KrateWeek.lastWeek(now)) }
     var shown by remember { mutableStateOf(!KrateWeek.dismissed(now)) }
     FoldAway(
         visible = shown && text != null && KrateVoice.playful,
         modifier = modifier,
-        gap = gap,
         animateIn = false,
     ) {
         Card(
@@ -90,7 +85,7 @@ internal fun WeekInReviewCard(
                     },
                     modifier = Modifier.size(36.dp),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
                 }
             }
         }

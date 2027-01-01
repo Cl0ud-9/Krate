@@ -3,8 +3,6 @@ package dev.cl0ud9.krate.ui.navigation
 import android.annotation.SuppressLint
 import android.util.Log
 import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -67,7 +65,7 @@ private const val TAG = "KrateNav"
 
 internal const val APPEARANCE_ROUTE = "settings/appearance"
 
-// NavHost itself always starts at Home synchronously (KrateNavHost below) - this applies the
+// the tabs always start on Home synchronously (KrateNavHost below) - this applies the
 // user's real preferred tab ONE time, once the DataStore read resolves, tracked by a rememberSaveable
 // flag so a later recreation (process death while the app was, say, on App Details) never re-fires
 // this and clobbers whatever backstack NavController itself already restored. hasPendingRoute lets a
@@ -77,12 +75,12 @@ internal const val APPEARANCE_ROUTE = "settings/appearance"
 // moment later - two competing first-navigations racing, deep link should always take priority
 @Composable
 private fun ApplyDefaultLaunchTabOnce(
-    navController: NavHostController,
+    tabs: TabsState,
     settingsRepository: SettingsRepository,
     savedLaunchTab: LaunchTab?,
     hasPendingRoute: Boolean,
 ) {
-    // NavHost always starts at Home immediately (see KrateNavGraph below) rather than waiting on
+    // the tabs start on Home immediately (see KrateNavGraph below) rather than waiting on
     // this DataStore read - gating NavHost's own existence on it meant every cold start (including
     // reopening from Recents after Android killed the process mid-download) hit a real frame-or-more
     // gap with no NavHost/NavController in the tree at all, before this app ever had "always land on
@@ -102,13 +100,7 @@ private fun ApplyDefaultLaunchTabOnce(
         val tab = defaultLaunchTab ?: return@LaunchedEffect
         applied = true
         val route = tab.toRoute()
-        if (route != KrateDestination.HOME.route) {
-            navController.currentBackStackEntryFlow.first()
-            navController.navigate(route) {
-                popUpTo(KrateDestination.HOME.route) { inclusive = true }
-                launchSingleTop = true
-            }
-        }
+        if (route != KrateDestination.HOME.route) tabs.jumpTo(route)
     }
 }
 
@@ -145,13 +137,13 @@ fun KrateNavHost(
     pendingRoute: String? = null,
     onRouteHandled: () -> Unit = {},
 ) {
+    val tabs = rememberTabs()
     ApplyPendingRoute(navController, pendingRoute, onRouteHandled)
     SharedSuggestionSheet(navController)
 
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    TrackLiveNavigation(navController, backStackEntry)
-    val showBottomBar = KrateBottomNavDestinations.any { it.route == currentRoute }
+    TrackLiveNavigation(navController, backStackEntry, tabs.selected)
+    val showBottomBar = backStackEntry?.destination?.route == TABS_ROUTE
 
     // Settings > Appearance's toggles - read directly here rather than through a
     // KrateNavHost-specific ViewModel, matching the same lightweight pattern AppRoot already uses
@@ -173,7 +165,7 @@ fun KrateNavHost(
     // the screens are recorded into a layer the glass bar reads from; no glass, no recording
     val glassBackdrop = rememberLayerBackdrop()
     val glass = rememberLiquidGlass(settingsRepository, saved?.liquidGlass ?: false)
-    ApplyDefaultLaunchTabOnce(navController, settingsRepository, saved?.defaultLaunchTab, pendingRoute != null)
+    ApplyDefaultLaunchTabOnce(tabs, settingsRepository, saved?.defaultLaunchTab, pendingRoute != null)
 
     // continuous progress rather than a plain boolean - lets the bar slide fully off/on screen
     // instead of popping in and out the instant a route change flips showBottomBar. Tracks the
@@ -209,7 +201,7 @@ fun KrateNavHost(
                 if (renderBottomBar) {
                     KrateBottomBar(
                         navController,
-                        currentRoute,
+                        tabs.route,
                         navBar,
                         { navBarVisibility.value },
                         barHeightPx,
@@ -220,7 +212,7 @@ fun KrateNavHost(
         ) { innerPadding ->
             KrateNavGraph(
                 navController = navController,
-                startDestination = KrateDestination.HOME.route,
+                tabs = tabs,
                 modifier =
                     Modifier
                         .padding(top = innerPadding.calculateTopPadding())
@@ -253,13 +245,14 @@ private fun rememberNavBarVisibility(showBottomBar: Boolean): State<Float> =
 private fun TrackLiveNavigation(
     navController: NavHostController,
     backStackEntry: NavBackStackEntry?,
+    tab: Int,
 ) {
     DisposableEffect(navController) {
         LiveNavigation.controller = navController
         onDispose { if (LiveNavigation.controller === navController) LiveNavigation.controller = null }
     }
     // an arrival from outside ends two frames after its screen is in place: the one that swaps it in, and its draw
-    LaunchedEffect(backStackEntry) {
+    LaunchedEffect(backStackEntry, tab) {
         if (ArrivalFromOutside.active) {
             repeat(2) { withFrameNanos { } }
             ArrivalFromOutside.disarm()
@@ -298,22 +291,6 @@ internal fun NavHostController.navigateFromOutside(route: String) {
     }
 }
 
-// shared by the bottom nav bar and any in-content shortcut to a tab (Home's "View updates" CTA) -
-// preserves each tab's own back stack/scroll position (restoreState) instead of starting fresh
-internal fun NavHostController.navigateToTab(route: String) {
-    // re-selecting the tab already showing would pop and rebuild it, replaying its entrance
-    if (currentBackStackEntry?.destination?.route == route) return
-    // from a pushed page (Settings, App Details) to a tab already underneath it, going there is going back; a tab
-    // switch from there did nothing when the tab was Home right below (a notification asking for Home, say)
-    val onPushedPage = KrateBottomNavDestinations.none { it.route == currentBackStackEntry?.destination?.route }
-    if (onPushedPage && popBackStack(route, inclusive = false)) return
-    navigate(route) {
-        popUpTo(graph.startDestinationId) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
-
 // bundles the three Settings > Appearance nav-bar toggles into one param, purely to keep
 // KrateBottomBar under detekt's parameter-count threshold without losing each value's own name
 // at the call site - cornerRadius only applies to FLOATING_PILL; compactMode is the resolved one, style included
@@ -334,7 +311,7 @@ internal val SideInsets: WindowInsets
 @Composable
 private fun KrateNavGraph(
     navController: NavHostController,
-    startDestination: String,
+    tabs: TabsState,
     modifier: Modifier = Modifier,
 ) {
     // shared so an app's icon can fly from a list into its page
@@ -344,41 +321,17 @@ private fun KrateNavGraph(
             Box {
                 NavHost(
                     navController = navController,
-                    startDestination = startDestination,
-                    // tab-to-tab: slide directionally by index. anything else (the App Details push, or the
-                    // first frame with no "from" side yet) falls back to a plain fade+grow
-                    enterTransition = {
-                        when {
-                            ArrivalFromOutside.active -> EnterTransition.None
-                            // back from a pushed page that Navigation took for a step forward
-                            !initialState.isTab() && isStepBack(navController) -> detailsPopEnterTransition()
-                            else -> tabEnterTransition(initialState.destination.route, targetState.destination.route)
-                        }
-                    },
-                    exitTransition = {
-                        if (ArrivalFromOutside.active) {
-                            ExitTransition.None
-                        } else {
-                            tabExitTransition(initialState.destination.route, targetState.destination.route)
-                        }
-                    },
+                    startDestination = TABS_ROUTE,
+                    // the pushed pages bring their own; these are for the tabs under them
+                    enterTransition = { underPageEnter(navController) },
+                    exitTransition = { underPageExit() },
+                    popEnterTransition = { underPageEnter(navController) },
+                    popExitTransition = { underPageExit() },
                     // a back swipe plays the same animation as the back button; left unset, it shrinks the page to 70%
-                    predictivePopEnterTransition = {
-                        when {
-                            ArrivalFromOutside.active -> EnterTransition.None
-                            !targetState.isTab() -> detailsPopEnterTransition()
-                            else -> tabEnterTransition(initialState.destination.route, targetState.destination.route)
-                        }
-                    },
-                    predictivePopExitTransition = {
-                        when {
-                            ArrivalFromOutside.active -> ExitTransition.None
-                            !initialState.isTab() -> detailsPopExitTransition()
-                            else -> tabExitTransition(initialState.destination.route, targetState.destination.route)
-                        }
-                    },
+                    predictivePopEnterTransition = { underPageSwipeEnter() },
+                    predictivePopExitTransition = { underPageSwipeExit() },
                 ) {
-                    tabDestinations(navController)
+                    tabsDestination(navController, tabs)
                     settingsDestination(navController)
                     appearanceDestination(navController)
                     settingsPageDestinations(navController)
@@ -390,31 +343,16 @@ private fun KrateNavGraph(
     }
 }
 
-// a tab destination's own top bar + opaque content, now composed as one subtree INSIDE NavHost so
-// it rides the exact same enter/exit transition (and the same live predictive-back progress) as the
-// content below it, instead of being hoisted out where no transition could ever reach it.
-// titleIcon and subtitle are Home's Krate mark and launch greeting - the other tabs are title-only
-@Suppress("LongParameterList")
-@OptIn(ExperimentalMaterial3Api::class)
+// the three tabs as one screen, so the depth effect of a page pushed over them covers whichever is showing
 @Composable
-internal fun AnimatedContentScope.TabScreen(
-    title: String,
+internal fun AnimatedContentScope.TabsScreen(
     navController: NavHostController,
     entry: NavBackStackEntry,
-    titleIcon: Painter? = null,
-    subtitle: String? = null,
-    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val depth = rememberDepthEffect(navController, entry)
-    // depth.contentModifier wraps the WHOLE screen - header strip and content panel together - not
-    // just the panel, so a receding tab shrinks/blurs/rounds as one unified card, instead of
-    // leaving the header a sharp, unaffected rectangle above it
     Box(modifier = Modifier.fillMaxSize().then(depth.contentModifier)) {
-        val header: @Composable () -> Unit = {
-            TabHeader(title = title, icon = titleIcon, subtitle = subtitle, actions = actions)
-        }
-        TabFrame(glass = LocalLiquidGlass.current, header = header, content = content)
+        content()
         // skipped entirely at rest (isDimVisible == false) rather than always drawn transparent -
         // one less full-screen layer on every tab, every frame, while nothing is actually covering
         // it. alpha itself is read as depth.dimAlpha.value inside the layer lambda, not passed in
@@ -427,6 +365,26 @@ internal fun AnimatedContentScope.TabScreen(
                         .dimmedBy(depth.dimAlpha),
             )
         }
+    }
+}
+
+// a tab's own top bar + opaque content, composed as one subtree so the header slides with the content below it.
+// titleIcon and subtitle are Home's Krate mark and launch greeting - the other tabs are title-only
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TabScreen(
+    title: String,
+    titleIcon: Painter? = null,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    // solid, with glass on too: the page sliding in has to cover the one under it
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val header: @Composable () -> Unit = {
+            TabHeader(title = title, icon = titleIcon, subtitle = subtitle, actions = actions)
+        }
+        TabFrame(glass = LocalLiquidGlass.current, header = header, content = content)
     }
 }
 

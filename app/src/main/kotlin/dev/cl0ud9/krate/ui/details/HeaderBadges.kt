@@ -12,16 +12,16 @@ import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.domain.model.AppProfile
 import dev.cl0ud9.krate.domain.model.fromGitHub
 import dev.cl0ud9.krate.domain.model.isTracked
-import dev.cl0ud9.krate.domain.model.latestArtifact
 import dev.cl0ud9.krate.ui.components.SupportStatusBadge
 import dev.cl0ud9.krate.ui.components.TrackedBadge
 
-// tracked or not, beta or not, and the newest version, on one line under the name
+// tracked or not, beta or not, and before installing the newest version, on one line under the name
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HeaderBadges(
     app: AppProfile,
     accent: Color?,
+    latestVersion: String?,
 ) {
     // wraps rather than crowding when the text is large
     FlowRow(
@@ -31,9 +31,8 @@ internal fun HeaderBadges(
     ) {
         if (app.isTracked) TrackedBadge(tone = accent ?: MaterialTheme.colorScheme.primary, onGitHub = app.fromGitHub)
         SupportStatusBadge(status = app.supportStatus)
-        Text(
-            text = app.latestArtifact?.versionName?.let { "Latest $it" } ?: "Latest version unknown",
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        if (latestVersion != null) {
+            Text(text = "Latest $latestVersion", style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

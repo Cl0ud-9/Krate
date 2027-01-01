@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BubbleChart
+import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +32,8 @@ import dev.cl0ud9.krate.domain.model.NavBarStyle
 import dev.cl0ud9.krate.domain.model.ThemeMode
 import dev.cl0ud9.krate.platform.suggest.SuggestionStore
 import dev.cl0ud9.krate.ui.components.KrateSheet
+import dev.cl0ud9.krate.ui.components.ModalTitle
+import dev.cl0ud9.krate.ui.components.rememberFullSheetState
 import dev.cl0ud9.krate.ui.navigation.keptOutOfGlassFade
 import dev.cl0ud9.krate.ui.navigation.rememberGlassToggle
 import dev.cl0ud9.krate.voice.KrateVoice
@@ -90,7 +89,7 @@ private fun EffectsRows(viewModel: SettingsViewModel) {
     SettingSwitchRow(
         item =
             SettingItem(
-                rememberVectorPainter(Icons.Filled.BubbleChart),
+                rememberVectorPainter(Icons.Rounded.BubbleChart),
                 "Liquid glass",
                 "Frosted, see-through materials across the app, tinted by your colours.",
             ),
@@ -176,14 +175,9 @@ private fun AppearanceSheets(
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             KrateSheet(
                 onDismissRequest = onDismiss,
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                sheetState = rememberFullSheetState(),
             ) {
-                Text(
-                    text = "App theme",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                )
+                ModalTitle("App theme", Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                 ThemeModeCards(
                     selected = themeMode,
                     onSelect = {

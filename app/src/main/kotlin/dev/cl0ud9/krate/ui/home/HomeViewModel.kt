@@ -3,19 +3,15 @@ package dev.cl0ud9.krate.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cl0ud9.krate.data.auth.GitHubCredentialStore
-import dev.cl0ud9.krate.domain.model.ActivityEntry
 import dev.cl0ud9.krate.domain.model.AnnouncementItem
 import dev.cl0ud9.krate.domain.model.AppProfile
 import dev.cl0ud9.krate.domain.model.isActive
 import dev.cl0ud9.krate.domain.model.isVisible
-import dev.cl0ud9.krate.domain.repository.ActivityLogRepository
 import dev.cl0ud9.krate.domain.repository.AnnouncementDismissalStore
 import dev.cl0ud9.krate.domain.repository.CatalogRepository
-import dev.cl0ud9.krate.domain.repository.KrateBaselineStore
 import dev.cl0ud9.krate.domain.suggest.Suggestion
 import dev.cl0ud9.krate.domain.suggest.pickSuggestion
 import dev.cl0ud9.krate.platform.packageinfo.InstalledPackageReader
-import dev.cl0ud9.krate.platform.packageinfo.isUpdateAvailable
 import dev.cl0ud9.krate.platform.selfupdate.KrateRelease
 import dev.cl0ud9.krate.platform.selfupdate.KrateSelfUpdateInstaller
 import dev.cl0ud9.krate.platform.selfupdate.KrateUpdateChecker
@@ -33,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -43,7 +40,6 @@ import kotlinx.coroutines.launch
 data class HomeApp(
     val app: AppProfile,
     val installed: Boolean,
-    val hasUpdate: Boolean,
 )
 
 // each collaborator is a distinct shared singleton from AppContainer, not worth bundling just for the count
@@ -51,10 +47,8 @@ data class HomeApp(
 class HomeViewModel(
     private val catalogRepository: CatalogRepository,
     private val installedPackageReader: InstalledPackageReader,
-    activityLogRepository: ActivityLogRepository,
     private val krateUpdateChecker: KrateUpdateChecker,
     private val githubCredentialStore: GitHubCredentialStore,
-    private val krateBaselineStore: KrateBaselineStore,
     private val announcementDismissalStore: AnnouncementDismissalStore,
     private val krateSelfUpdateInstaller: KrateSelfUpdateInstaller,
     private val whatsNewTracker: WhatsNewTracker,
@@ -74,32 +68,23 @@ class HomeViewModel(
     // catalog itself disabled, should not count towards these totals either
     private val refreshedApps =
         combine(catalogRepository.observeApps(), refreshTrigger.onStart { emit(Unit) }) { apps, _ -> apps }
+            // reading the token opens the encrypted store, which must never happen on the main thread
             .map { apps -> apps.filter { it.isVisible(githubCredentialStore.getToken() != null) } }
+            .flowOn(Dispatchers.IO)
 
-    val catalogCount: StateFlow<Int> =
+    // every visible catalog app with whether it's on this device - one pass of PackageManager lookups on IO; null
+    // until it has run
+    val homeApps: StateFlow<List<HomeApp>?> =
         refreshedApps
-            .map { it.size }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
-
-    // every visible catalog app with whether it's on this device and whether an update is waiting - one pass
-    // of PackageManager lookups on IO feeds the counts, the Your apps row and the activity icons alike
-    val homeApps: StateFlow<List<HomeApp>> =
-        combine(refreshedApps, krateBaselineStore.observeBaselines()) { apps, baselines ->
-            apps.map { app ->
-                val installed = installedPackageReader.installedVersion(app.packageName)
-                HomeApp(
-                    app = app,
-                    installed = installed != null,
-                    hasUpdate = isUpdateAvailable(installed, app, baselines[app.packageName]),
-                )
-            }
-        }.flowOn(Dispatchers.IO)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+            .map { apps ->
+                apps.map { HomeApp(it, installedPackageReader.installedVersion(it.packageName) != null) }
+            }.flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     // the one app worth a mention: what fits what's on the phone, or what just joined the shelf. Worked out here, on
     // the phone, from the catalog and the apps installed; nothing about either is sent anywhere
     val suggestion: StateFlow<Suggestion?> =
-        combine(homeApps, SuggestionStore.memory) { apps, memory ->
+        combine(homeApps.filterNotNull(), SuggestionStore.memory) { apps, memory ->
             val installed = apps.filter { it.installed }.mapTo(mutableSetOf()) { it.app.packageName }
             // apps outside the catalog that make a suggestion a better fit (the ones it names), if they're installed
             val companions =
@@ -116,16 +101,6 @@ class HomeViewModel(
         }.flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
-    val pendingUpdateCount: StateFlow<Int> =
-        homeApps
-            .map { apps -> apps.count { it.hasUpdate } }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
-
-    val installedCount: StateFlow<Int> =
-        homeApps
-            .map { apps -> apps.count { it.installed } }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
-
     // general notices, plus ones about a specific app only while that app is installed here - a
     // notice like "this app was discontinued, here is an alternative" matters to people who have it
     val announcements: StateFlow<List<AnnouncementItem>> =
@@ -136,20 +111,19 @@ class HomeViewModel(
             refreshTrigger.onStart { emit(Unit) },
         ) { announcements, dismissed, apps, _ ->
             val now = System.currentTimeMillis()
-            val installedIds =
-                apps.filter { installedPackageReader.installedVersion(it.packageName) != null }.map { it.id }.toSet()
+            val packages = apps.associate { it.id to it.packageName }
             announcements
                 .filter { it.isActive(now) && it.id !in dismissed }
-                .filter { it.appIds.isEmpty() || it.appIds.any { id -> id in installedIds } }
-                .map { announcement ->
+                // only the apps a notice names are looked up, so with no such notice nothing is asked of Android
+                .filter { notice ->
+                    notice.appIds.isEmpty() ||
+                        notice.appIds.any { id ->
+                            packages[id]?.let(installedPackageReader::installedVersion) != null
+                        }
+                }.map { announcement ->
                     AnnouncementItem(announcement, apps.find { it.id == announcement.actionAppId }?.displayName)
                 }
         }.flowOn(Dispatchers.IO)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
-
-    val recentActivity: StateFlow<List<ActivityEntry>> =
-        activityLogRepository
-            .observeRecent()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     init {
@@ -161,7 +135,7 @@ class HomeViewModel(
         showWhatsNewAfterUpdate()
         // the shelf as it first stands isn't "new", and an app that goes on the phone stops being one
         viewModelScope.launch {
-            homeApps.collect { apps ->
+            homeApps.filterNotNull().collect { apps ->
                 SuggestionStore.noteShelf(apps.filter { it.app.pitch != null }.mapTo(mutableSetOf()) { it.app.id })
                 SuggestionStore.noteInstalled(apps.filter { it.installed }.mapTo(mutableSetOf()) { it.app.id })
             }

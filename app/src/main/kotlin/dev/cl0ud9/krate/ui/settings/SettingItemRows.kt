@@ -20,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,9 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.ui.components.KrateSheet
 import dev.cl0ud9.krate.ui.components.KrateSwitch
+import dev.cl0ud9.krate.ui.components.ModalBlockShape
+import dev.cl0ud9.krate.ui.components.ModalTitle
+import dev.cl0ud9.krate.ui.components.rememberFullSheetState
 import dev.cl0ud9.krate.ui.navigation.glassRim
 import dev.cl0ud9.krate.ui.navigation.pressable
-import dev.cl0ud9.krate.ui.theme.ShapeCache
 
 // what a setting row shows: its icon, title and a line on what it does
 internal class SettingItem(
@@ -154,18 +155,13 @@ internal fun <T> SettingOptionSheet(
 ) {
     KrateSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        sheetState = rememberFullSheetState(),
     ) {
         Column(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            )
+            ModalTitle(title, Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
             options.forEach { option ->
                 OptionRow(option = option, isSelected = option.value == selected, onClick = {
                     onSelect(option.value)
@@ -192,8 +188,13 @@ private fun <T> OptionRow(
         label = "optionContent",
     )
     Surface(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).pressable(ShapeCache.rounded24, onClick),
-        shape = ShapeCache.rounded24,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .pressable(ModalBlockShape, onClick)
+                .glassRim(ModalBlockShape),
+        shape = ModalBlockShape,
         color = container,
         contentColor = content,
     ) {

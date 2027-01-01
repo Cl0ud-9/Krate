@@ -5,8 +5,15 @@ import androidx.lifecycle.viewModelScope
 import dev.cl0ud9.krate.data.auth.GitHubCredentialStore
 import dev.cl0ud9.krate.domain.model.AppProfile
 import dev.cl0ud9.krate.domain.model.isVisible
+import dev.cl0ud9.krate.domain.repository.Baseline
 import dev.cl0ud9.krate.domain.repository.CatalogRepository
+import dev.cl0ud9.krate.domain.repository.KrateBaselineStore
 import dev.cl0ud9.krate.platform.packageinfo.InstalledPackageReader
+import dev.cl0ud9.krate.platform.work.QueueState
+import dev.cl0ud9.krate.platform.work.UpdateQueue
+import dev.cl0ud9.krate.platform.workers.pendingUpdates
+import dev.cl0ud9.krate.ui.components.pendingUpdateOf
+import dev.cl0ud9.krate.ui.updates.WaitingApp
 import dev.cl0ud9.krate.ui.util.withMinimumDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,6 +38,8 @@ sealed interface AppsUiState {
     data class Content(
         val apps: List<AppProfile>,
         val installedPackageNames: Set<String>,
+        // by app id, for the rows that have an update to offer
+        val updates: Map<String, WaitingApp> = emptyMap(),
     ) : AppsUiState
 }
 
@@ -40,6 +49,8 @@ class AppsViewModel(
     private val catalogRepository: CatalogRepository,
     private val installedPackageReader: InstalledPackageReader,
     private val githubCredentialStore: GitHubCredentialStore,
+    private val krateBaselineStore: KrateBaselineStore,
+    private val queue: UpdateQueue,
 ) : ViewModel() {
     private val refreshTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -58,10 +69,21 @@ class AppsViewModel(
     // otherwise blocked right during this screen's own enter transition on every single visit
     // (RefreshOnResume re-triggers this on every return to the tab, not just first load)
     val uiState: StateFlow<AppsUiState> =
-        combine(catalogRepository.observeApps(), refreshTrigger.onStart { emit(Unit) }) { apps, _ -> apps }
-            .map { apps -> toUiState(apps) }
+        combine(
+            catalogRepository.observeApps(),
+            refreshTrigger.onStart { emit(Unit) },
+            krateBaselineStore.observeBaselines(),
+        ) { apps, _, baselines -> toUiState(apps, baselines) }
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AppsUiState.Loading)
+
+    // ids waiting their turn in the update queue
+    val queued: StateFlow<Set<String>> =
+        queue.state
+            .map { (it as? QueueState.Running)?.waiting.orEmpty() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
+    fun update(app: AppProfile) = queue.enqueue(listOf(app))
 
     fun refresh() {
         refreshTrigger.tryEmit(Unit)
@@ -80,7 +102,10 @@ class AppsViewModel(
         }
     }
 
-    private fun toUiState(apps: List<AppProfile>): AppsUiState {
+    private fun toUiState(
+        apps: List<AppProfile>,
+        baselines: Map<String, Baseline>,
+    ): AppsUiState {
         val hasToken = githubCredentialStore.getToken() != null
         // alphabetical (case-insensitive), not catalog/manifest order - the manifest's own app
         // array order is just whatever catalog-metadata.json happens to list them in, not a
@@ -91,7 +116,12 @@ class AppsViewModel(
             visibleApps
                 .filter { installedPackageReader.installedVersion(it.packageName) != null }
                 .mapTo(mutableSetOf()) { it.packageName }
-        return AppsUiState.Content(visibleApps, installed)
+        val updates =
+            pendingUpdates(visibleApps, installedPackageReader, hasToken, baselines).associate { app ->
+                val update = pendingUpdateOf(app, installedPackageReader.installedVersion(app.packageName))
+                app.id to WaitingApp(app, update)
+            }
+        return AppsUiState.Content(visibleApps, installed, updates)
     }
 
     private companion object {

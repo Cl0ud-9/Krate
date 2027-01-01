@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cl0ud9.krate.R
+import dev.cl0ud9.krate.domain.model.AppProfile
 import dev.cl0ud9.krate.platform.appContainer
 import dev.cl0ud9.krate.platform.backup.AutoBackupRunner
 import dev.cl0ud9.krate.platform.packageinfo.PackageChanges
@@ -53,19 +54,23 @@ internal fun HomeReminders(gap: Dp) {
     AccessibilityReminder(gap = gap)
 }
 
+private var lastCatalog: List<AppProfile> = emptyList()
+
 // Krate's helper, or a catalog app's accessibility service, is still switched on. Some banking and payment apps
 // refuse to open while one is on, so this asks for it to be switched off once its job is done, and never again for
 // one the person said to keep. Only services Krate knows about: someone's own assistive tools are never asked about
 @Composable
 internal fun AccessibilityReminder(
     modifier: Modifier = Modifier,
-    // space it leaves below it when shown, folded away with it
+    // space it leaves above it when shown, folded away with it
     gap: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val container = remember(context) { context.appContainer() }
     val apps = remember(container) { container.catalogRepository.observeApps() }
-    val catalog by apps.collectAsStateWithLifecycle(emptyList())
+    // starts from what the last visit saw, so the card is already there on the way back instead of arriving again
+    val catalog by apps.collectAsStateWithLifecycle(lastCatalog)
+    if (catalog.isNotEmpty()) lastCatalog = catalog
     var checks by remember { mutableIntStateOf(0) }
     // re-read on every return to Krate, so coming back from Android's accessibility settings settles it
     LifecycleResumeEffect(Unit) {
@@ -92,7 +97,7 @@ internal fun AccessibilityReminder(
     if (left.isNotEmpty() && left != shown) shown = left
     val onChanged: () -> Unit = { checks++ }
     if (gap > 0.dp) {
-        FoldAway(visible = left.isNotEmpty(), gap = gap) { ReminderCard(modifier, shown, onChanged) }
+        FoldAway(visible = left.isNotEmpty()) { ReminderCard(modifier.padding(top = gap), shown, onChanged) }
     } else if (left.isNotEmpty()) {
         ReminderCard(modifier, shown, onChanged)
     }
@@ -110,7 +115,7 @@ private fun ReminderCard(
         shape = ShapeCache.rounded16,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionHeader(
                 title = reminderTitle(services),
                 icon = painterResource(R.drawable.ic_shield_rounded),
@@ -118,24 +123,26 @@ private fun ReminderCard(
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
-                text =
-                    "Some banking and payment apps, like SBI YONO, won't open while an accessibility service is " +
-                        "switched on. Switch it off when you're done; switching it back on takes a moment.",
+                text = "Some banking and payment apps won't open while it's on.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            services.forEach { service ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = service.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
-                    )
-                    FilledTonalButton(onClick = { turnOff(context, service, onChanged) }) { Text("Turn off") }
+            // with one service the title already names it, so its button sits beside "Keep it on"
+            val only = services.singleOrNull()
+            if (only == null) {
+                services.forEach { service ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = service.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        )
+                        FilledTonalButton(onClick = { turnOff(context, service, onChanged) }) { Text("Turn off") }
+                    }
                 }
             }
             ButtonRow {
@@ -144,7 +151,10 @@ private fun ReminderCard(
                         AccessibilityWatch.keepOn(context, services)
                         onChanged()
                     },
-                ) { Text(if (services.size == 1) "Keep it on" else "Keep them on") }
+                ) { Text(if (only != null) "Keep it on" else "Keep them on") }
+                if (only != null) {
+                    FilledTonalButton(onClick = { turnOff(context, only, onChanged) }) { Text("Turn off") }
+                }
             }
         }
     }

@@ -16,7 +16,7 @@ license: you have the right to submit the change, and it becomes part of Krate u
 - **Have an idea?** Open a **Feature idea** issue before writing code, so we can agree on the approach first.
   Pull requests for large changes that weren't discussed may be closed.
 - **Looking for something to work on?** Issues labelled **good first issue** or **help wanted** are a good start.
-- **Know an app that belongs in Krate?** Use **Suggest an app** in the app, or the **App suggestion** form here.
+- **Know an app that belongs in Krate?** Use **Add app > Suggest it for everyone** in the app, or the **App suggestion** form here.
 - **Found a security problem?** Don't open a public issue. Follow [SECURITY.md](SECURITY.md).
 
 ## Building
@@ -74,7 +74,7 @@ The same rules apply to text in the app, the docs and release notes.
   at most once a section. Never in instructions, errors, security or licence text.
 - **Punctuation and spelling.** No em dashes, and no spaced hyphen in their place: use a full stop, comma, colon or
   brackets. British spelling (colour, behaviour).
-- **Formatting.** Sentence-case headings. Menu paths in bold with `>`, like **Settings > Downloads & storage**; button
+- **Formatting.** Sentence-case headings. Menu paths in bold with `>`, like **Settings > Updates**; button
   labels in italics, like *Install*. Versions as 0.4.9 in text and v0.4.9 for tags. Markdown wrapped at 120 characters.
 - **Release notes.** A one-line intro, then bullets that each start with a bold phrase, most important first, with
   **Fixes.** last. Only what changed for the person using Krate: no file names, internals or refactors.

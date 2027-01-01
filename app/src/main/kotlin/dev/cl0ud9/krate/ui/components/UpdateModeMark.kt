@@ -29,6 +29,9 @@ import dev.cl0ud9.krate.platform.packageinfo.PackageChanges
 import dev.cl0ud9.krate.ui.util.rememberClockUntil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+private val lastOwned = ConcurrentHashMap<String, Boolean>()
 
 // how this installed app gets its updates, kept current as the settings change, as the app goes on or off the phone,
 // and when the person comes back from somewhere that could have changed who installed it
@@ -47,8 +50,11 @@ internal fun rememberUpdateMode(
     // Android's record of who installed it, read off the main thread; until it's read, nothing is claimed
     // also whenever any app is installed, replaced or removed: a reinstall through Krate changes who installed it
     val changes = PackageChanges.version.intValue
-    val owns by produceState(false, app.packageName, installed, visits, changes) {
+    // starts from the last answer, so a row coming back doesn't grow its badge in again every time
+    val last = installed && lastOwned[app.packageName] == true
+    val owns by produceState(last, app.packageName, installed, visits, changes) {
         value = installed && withContext(Dispatchers.IO) { krateOwnsUpdates(context, app.packageName) }
+        if (installed) lastOwned[app.packageName] = value
     }
     // a pause ends by itself: the mark is worked out again the moment it does, with the screen open
     val now = rememberClockUntil(global.pausedUntil)
@@ -71,32 +77,6 @@ internal fun AutoUpdateBadge() {
             text = "Auto-updates",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-// the line on an app's own page: how its updates arrive, said either way so it's never a guess
-@Composable
-internal fun UpdateModeLine(mode: UpdateMode) {
-    val automatic = mode == UpdateMode.AUTOMATIC
-    val tint = if (automatic) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val words =
-        when (mode) {
-            UpdateMode.AUTOMATIC -> "Updates automatically"
-            UpdateMode.PAUSED -> "Auto-updates paused"
-            UpdateMode.BY_HAND -> "Updates by hand"
-        }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            painter = painterResource(R.drawable.ic_update_rounded),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = words,
-            style = MaterialTheme.typography.bodySmall,
-            color = tint,
         )
     }
 }

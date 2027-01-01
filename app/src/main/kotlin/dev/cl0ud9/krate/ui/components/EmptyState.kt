@@ -23,7 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,9 +49,10 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
+    // once, not again on every return to the tab, where it replayed in the middle of the slide
     // a bouncy scale/fade-in on first appearance instead of a static stack - a plain icon+text
     // block otherwise reads as an unfinished placeholder rather than a deliberate state
-    var animateIn by remember { mutableStateOf(false) }
+    var animateIn by rememberSaveable { mutableStateOf(false) }
     val entranceProgress by
         animateFloatAsState(
             targetValue = if (animateIn) 1f else 0f,

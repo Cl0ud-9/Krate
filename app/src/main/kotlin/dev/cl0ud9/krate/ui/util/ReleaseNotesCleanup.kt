@@ -84,3 +84,11 @@ internal fun releaseNotesPreview(text: String): Pair<String, Boolean> {
         lines.indexOfFirst { HEADER_LINE.matches(it) || BOLD_TITLE_LINE.matches(it) || BULLET_LINE.matches(it) }
     return if (first > 0) lines.drop(first).joinToString("\n") to true else lines.joinToString("\n") to false
 }
+
+// the whole notes once unfolded: they open on what the preview showed, and a skipped introduction follows at the end
+internal fun unfoldedNotes(text: String): String {
+    val (preview, skipped) = releaseNotesPreview(text)
+    if (!skipped) return preview
+    val intro = cleanReleaseNotes(text).removeSuffix(preview).trim()
+    return "$preview\n\n$intro"
+}

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -70,7 +70,7 @@ internal fun DownloadSection(
             modifier = Modifier.fillMaxWidth().heroGlow().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionHeader(title = "Get this app", icon = rememberVectorPainter(Icons.Filled.Download))
+            SectionHeader(title = "Get this app", icon = rememberVectorPainter(Icons.Rounded.Download))
             // folds in and out, since it comes and goes as an install is stopped or gets through
             AnimatedVisibility(
                 visible = gate.headsUp,

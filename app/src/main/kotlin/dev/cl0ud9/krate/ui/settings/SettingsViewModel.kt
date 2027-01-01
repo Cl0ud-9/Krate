@@ -255,7 +255,7 @@ class SettingsViewModel(
     fun installKrateUpdate(downloadUrl: String) = krateSelfUpdateInstaller.start(downloadUrl)
 
     // downloaded apks are normally cleaned up right after a successful install (AppDetailsViewModel,
-    // UpdateAllEngine) - this is the manual escape hatch for anything that missed that: an abandoned
+    // the update queue) - this is the manual escape hatch for anything that missed that: an abandoned
     // download, or a leftover from a build before that cleanup existed
     fun clearCache() {
         viewModelScope.launch {

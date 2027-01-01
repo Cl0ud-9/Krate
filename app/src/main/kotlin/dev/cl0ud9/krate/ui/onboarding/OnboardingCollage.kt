@@ -98,14 +98,14 @@ internal fun OnboardingCollage(
                         .then(
                             if (handedOff) {
                                 Modifier.onGloballyPositioned {
-                                    handoff?.onPlaced(
+                                    handoff.onPlaced(
                                         it.boundsInRoot(),
                                     )
                                 }
                             } else {
                                 Modifier
                             },
-                        ).alpha(if (handedOff && handoff?.hidden == true) 0f else 1f)
+                        ).alpha(if (handedOff && handoff.hidden) 0f else 1f)
                         .rotate(slot.rotation),
             )
         }

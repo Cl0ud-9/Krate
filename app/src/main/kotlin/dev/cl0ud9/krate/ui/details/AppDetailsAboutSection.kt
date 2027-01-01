@@ -1,6 +1,7 @@
 package dev.cl0ud9.krate.ui.details
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,8 +12,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -42,12 +44,11 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import dev.cl0ud9.krate.R
 import dev.cl0ud9.krate.domain.model.AppProfile
-import dev.cl0ud9.krate.domain.model.InstallationMode
-import dev.cl0ud9.krate.domain.model.SetupKind
 import dev.cl0ud9.krate.domain.model.SetupStep
 import dev.cl0ud9.krate.domain.model.isTracked
 import dev.cl0ud9.krate.domain.model.trackedRef
 import dev.cl0ud9.krate.platform.appContainer
+import dev.cl0ud9.krate.platform.packageinfo.InstalledVersion
 import dev.cl0ud9.krate.ui.components.KrateDialog
 import dev.cl0ud9.krate.ui.components.KrateDialogHeader
 import dev.cl0ud9.krate.ui.components.KrateSwitch
@@ -57,72 +58,78 @@ import dev.cl0ud9.krate.ui.theme.ShapeCache
 
 private const val DIVIDER_ALPHA = 0.4f
 
-// the label on the box: what the app does, where it's packed from, how updates arrive, and what it needs alongside
+// the label on the box: what the app does, where it's packed from, and what it needs. Only the rows with something to
+// say (see aboutRows), and no card at all when none has
 @Composable
 internal fun AppInfoSection(
     app: AppProfile,
     dependencies: List<DependencyInfo>,
     onNavigateToApp: (String) -> Unit,
+    // the copy on the phone, once something is installed
+    installed: InstalledVersion?,
     modifier: Modifier = Modifier,
-    // the fingerprint of whoever signed the copy on the phone, once something is installed
-    installedSigner: String? = null,
 ) {
-    val source = sourceOf(app)
+    val rows = aboutRows(app, hasDependencies = dependencies.isNotEmpty(), installed = installed != null)
+    if (rows.isEmpty()) return
     Card(
         modifier = modifier.fillMaxWidth().glassRim(ShapeCache.rounded16),
         shape = ShapeCache.rounded16,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // a row that goes once the app is installed eases away rather than snapping the card shorter
+        Column(
+            modifier = Modifier.animateContentSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             SectionHeader(
                 title = "What's in the Krate",
                 icon = painterResource(R.drawable.ic_krate),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-            if (app.highlights.isNotEmpty()) {
-                InfoRow(icon = painterResource(R.drawable.ic_info_rounded), title = "What it does") {
-                    WhatItDoes(highlights = app.highlights)
+            rows.forEachIndexed { index, row ->
+                key(row) {
+                    if (index > 0) Divider()
+                    AboutRowContent(row, app, dependencies, installed?.signerSha256, onNavigateToApp)
                 }
-                Divider()
             }
-            if (source != null) {
-                PackedFromRow(source, tracked = app.isTracked, signer = installedSigner)
-                Divider()
+        }
+    }
+}
+
+@Composable
+private fun AboutRowContent(
+    row: AboutRow,
+    app: AppProfile,
+    dependencies: List<DependencyInfo>,
+    installedSigner: String?,
+    onNavigateToApp: (String) -> Unit,
+) {
+    when (row) {
+        AboutRow.WHAT_IT_DOES ->
+            InfoRow(icon = painterResource(R.drawable.ic_info_rounded), title = "What it does") {
+                WhatItDoes(highlights = app.highlights)
             }
-            InfoRow(icon = rememberVectorPainter(Icons.Filled.Build), title = "How updates land") {
-                BodyText(updatesDescription(app.installationMode))
+        AboutRow.SOURCE ->
+            sourceOf(app)?.let { PackedFromRow(it, tracked = app.isTracked, signer = installedSigner) }
+        AboutRow.HOW_UPDATES_LAND ->
+            InfoRow(icon = rememberVectorPainter(Icons.Rounded.Build), title = "How updates land") {
+                BodyText("Every update is a fresh unpack: the old version comes out first and takes its data with it.")
             }
-            Divider()
-            InfoRow(icon = rememberVectorPainter(Icons.Filled.AccountTree), title = "Needs") {
-                if (dependencies.isEmpty()) {
-                    BodyText("Nothing else. It travels light.")
-                } else {
-                    Column {
-                        dependencies.forEach { dependency ->
-                            DependencyRow(dependency = dependency, onClick = { onNavigateToApp(dependency.app.id) })
-                        }
+        AboutRow.NEEDS ->
+            InfoRow(icon = rememberVectorPainter(Icons.Rounded.AccountTree), title = "Needs") {
+                Column {
+                    dependencies.forEach { dependency ->
+                        DependencyRow(dependency = dependency, onClick = { onNavigateToApp(dependency.app.id) })
                     }
                 }
             }
-            val steps =
-                app.guide
-                    ?.setup
-                    ?.filter { it.kind != SetupKind.IN_APP }
-                    .orEmpty()
-            if (steps.isNotEmpty()) {
-                Divider()
-                InfoRow(icon = painterResource(R.drawable.ic_security_rounded), title = "What it asks for") {
-                    AsksFor(steps)
-                }
+        AboutRow.ASKS_FOR ->
+            InfoRow(icon = painterResource(R.drawable.ic_security_rounded), title = "What it asks for") {
+                AsksFor(askedSteps(app))
             }
-            if (app.isTracked) {
-                Divider()
-                TestVersionsRow(app)
-                Divider()
-                StopTrackingRow(app)
-            }
-        }
+        AboutRow.TEST_VERSIONS -> TestVersionsRow(app)
+        AboutRow.STOP_TRACKING -> StopTrackingRow(app)
     }
 }
 
@@ -192,7 +199,7 @@ private fun StopTrackingRow(app: AppProfile) {
                     container.downloadProgressNotifier.dismiss(app.id)
                     container.trackedAppsRepository.forget(app.id)
                     back?.onBackPressed()
-                }, shape = ShapeCache.rounded16) { Text("Stop tracking") }
+                }) { Text("Stop tracking") }
             },
         )
     }
@@ -247,15 +254,6 @@ private fun PackedFromRow(
         SignerLine(signer)
     }
 }
-
-private fun updatesDescription(mode: InstallationMode): String =
-    when (mode) {
-        InstallationMode.UPDATE ->
-            "Each new version slides in over the old one, and your data stays put. If one won't go on top, " +
-                "you can reinstall the app from scratch instead, which clears its data."
-        InstallationMode.CLEAN_INSTALL ->
-            "Every update is a fresh unpack: the old version comes out first and takes its data with it."
-    }
 
 @Composable
 private fun Divider() {
