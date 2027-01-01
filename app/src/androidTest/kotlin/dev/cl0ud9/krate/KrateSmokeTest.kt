@@ -57,7 +57,7 @@ class KrateSmokeTest {
         launch(outsideIntent()).use {
             waitForTabs()
             compose.onAllNodes(hasContentDescription("Apps")).onFirst().performClick()
-            compose.waitUntilAtLeastOneExists(hasText("in the Krate", substring = true), WAIT_MS)
+            compose.waitUntilAtLeastOneExists(hasContentDescription("Refresh apps"), WAIT_MS)
             compose.onAllNodes(hasContentDescription("Updates")).onFirst().performClick()
             compose.waitForIdle()
             compose.onAllNodes(hasContentDescription("Home")).onFirst().performClick()
